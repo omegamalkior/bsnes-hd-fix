@@ -10,6 +10,7 @@ auto PPU::serialize(serializer& s) -> void {
 
   Line::start = 0;
   Line::count = 0;
+  if(s.mode() == serializer::Load) wsReset();  //the recorded map writes belong to the old state
 }
 
 auto PPU::Latch::serialize(serializer& s) -> void {

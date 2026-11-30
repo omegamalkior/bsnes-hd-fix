@@ -17,6 +17,7 @@ PPU ppu;
 #include "window.cpp"
 #include "serialization.cpp"
 #include "smwide.cpp"
+#include "wsstale.cpp"
 
 auto PPU::interlace() const -> bool { return ppubase.display.interlace; }
 auto PPU::overscan() const -> bool { return ppubase.display.overscan; }
@@ -51,6 +52,7 @@ auto PPU::winXadHd(uint x, bool bel) const -> uint {
        || configuration.hacks.ppu.mode7.igwin >= 2 && ((bel ? io.col.window.belowMask : io.col.window.aboveMask) == 0)
        || configuration.hacks.ppu.mode7.igwin >= 1 && ((bel ? io.col.window.belowMask : io.col.window.aboveMask) == 2)))
     ? (configuration.hacks.ppu.mode7.igwinx + widescreen()) * PPU::hdScale() : x; }  //x counts from the left edge of the widened line
+auto PPU::wsStaleOn() const -> bool { return configuration.hacks.ppu.mode7.wsStale; }
 auto PPU::strwin() const -> bool { if (smw.cart) return false; return configuration.hacks.ppu.mode7.strwin; }
 auto PPU::vramExt(uint addr) const -> uint { return addr & configuration.hacks.ppu.mode7.vramExt; }
 auto PPU::bgGrad() const -> uint { return !hd() ? 0 : configuration.hacks.ppu.mode7.bgGrad; }
@@ -137,6 +139,11 @@ auto PPU::scanline() -> void {
     io.obj.timeOver = false;
     io.obj.rangeOver = false;
     smwFrame();
+    wsFrame++;
+    for(uint n : range(4)) {
+      wsScrollPrev[n] = wsScrollCur[n];
+      wsScrollCur[n] = (n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4).hoffset & 1023;
+    }
   }
 
   if(vcounter() > 0 && vcounter() < vdisp()) {
@@ -221,6 +228,7 @@ auto PPU::power(bool reset) -> void {
 
   frame = {};
   smwPower();
+  wsReset();
 }
 
 }

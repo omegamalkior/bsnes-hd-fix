@@ -251,8 +251,8 @@ jobs:
         git fetch -q --depth 1 https://github.com/libretro/RetroArch.git d78199ff8590f7dfd0efac9c32fd7a4984e7752a
         git checkout -q FETCH_HEAD
         cp ../bsnes/target-libretro/ctr/bsnes_hd_fix_libretro_ctr.a libretro_ctr.a
-        make -f Makefile.ctr -j $(nproc) USE_CTRULIB_2=1 LIBRETRO=bsnes_hd_fix APP_TITLE="bsnes-hd 10.7.1" \
-          APP_PRODUCT_CODE=RARCH-BSNESHD APP_UNIQUE_ID=0xBAF10 APP_AUTHOR="bsnes-hd (unofficial 10.7.1)"
+        make -f Makefile.ctr -j $(nproc) USE_CTRULIB_2=1 LIBRETRO=bsnes_hd_fix APP_TITLE="bsnes-hd 10.7.2" \
+          APP_PRODUCT_CODE=RARCH-BSNESHD APP_UNIQUE_ID=0xBAF10 APP_AUTHOR="bsnes-hd (unofficial 10.7.2)"
         mkdir -p ../pack3ds
         cp retroarch_3ds.3dsx ../pack3ds/bsnes_hd_fix_libretro.3dsx
         cp retroarch_3ds.cia ../pack3ds/bsnes_hd_fix_libretro.cia
@@ -265,7 +265,7 @@ jobs:
         if-no-files-found: error
 
   Release:
-    if: startsWith(github.ref, 'refs/tags/v10.7.1')
+    if: startsWith(github.ref, 'refs/tags/v10.7.2')
     needs: [Windows-libretro, Linux-libretro, Linux-ARM-libretro, macOS-libretro, Android-libretro, Nintendo-3DS-libretro]
     runs-on: ubuntu-latest
     permissions:
@@ -274,7 +274,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
-      TITLE: "bsnes-hd 10.7.1 (widescreen fixes)"
+      TITLE: "bsnes-hd 10.7.2 (5:3, cleaner widescreen sides)"
     steps:
     - uses: actions/checkout@v4
     - uses: actions/download-artifact@v4
@@ -289,9 +289,9 @@ jobs:
     - name: Create the release
       run: |
         if gh release view "$TAG" >/dev/null 2>&1; then
-          gh release edit "$TAG" --title "$TITLE" --notes-file tools/release-notes-10.7.1.md
+          gh release edit "$TAG" --title "$TITLE" --notes-file tools/release-notes-10.7.2.md
         else
-          gh release create "$TAG" --title "$TITLE" --notes-file tools/release-notes-10.7.1.md
+          gh release create "$TAG" --title "$TITLE" --notes-file tools/release-notes-10.7.2.md
         fi
         gh release upload "$TAG" dist/*.zip --clobber
         gh release view "$TAG"

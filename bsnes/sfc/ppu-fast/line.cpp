@@ -72,6 +72,20 @@ auto PPU::Line::flush() -> void {
   }
 
   if(Line::count) {
+    //layers scrolled line by line (raster effects) have no single scroll position to judge stale
+    //map content by (wsstale.cpp)
+    for(uint n : range(4)) {
+      bool steady = true;
+      int first = -1;
+      for(uint y = 0; y < Line::count && steady; y++) {
+        const auto& io = ppu.lines[Line::start + y].io;
+        const auto& bg = n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4;
+        if(io.displayDisable || (!bg.aboveEnable && !bg.belowEnable)) continue;
+        if(first < 0) first = bg.hoffset & 1023;
+        else if((bg.hoffset & 1023) != first) steady = false;
+      }
+      ppu.wsSteady[n] = steady;
+    }
     if(ppu.hdScale() > 1) cacheMode7HD();
     #pragma omp parallel for if(Line::count >= 8)
     for(uint y = 0; y < Line::count; y++) {

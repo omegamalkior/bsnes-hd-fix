@@ -58,6 +58,7 @@ struct Configuration {
         uint igwin = 1;
         uint igwinx = 128;
         bool strwin = false;
+        bool wsStale = false;  //leave stale streamed map content out of the side areas (ppu-fast/wsstale.cpp)
         uint vramExt = 0x7fff;
         uint bgGrad = 4;
         uint windRad = 0;

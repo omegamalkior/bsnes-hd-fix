@@ -411,7 +411,7 @@ static bool update_variables() // returns whether video dimensions have changed 
 		emulator->configure("Hacks/PPU/Mode7/WindRad", val);
 	}
 
-	// widescreen: 16:9|2:1|21:9|16:10|4:3|none
+	// widescreen: 16:9|2:1|21:9|16:10|5:3|4:3|none
 	var.key = "bsnes_mode7_widescreen";
 	var.value = NULL;
 
@@ -421,6 +421,7 @@ static bool update_variables() // returns whether video dimensions have changed 
 		if (strcmp(var.value,       "none") == 0) ws =    0;
 		else if (strcmp(var.value,   "4:3") == 0) ws =  403;
 		else if (strcmp(var.value, "16:10") == 0) ws = 1610;
+		else if (strcmp(var.value,   "5:3") == 0) ws =  503;  // Nintendo 3DS top screen (400x240)
 		else if (strcmp(var.value,  "16:9") == 0) ws = 1609;
 		else if (strcmp(var.value,   "2:1") == 0) ws =  201;
 		else if (strcmp(var.value,  "21:9") == 0) ws = 2109;
@@ -428,7 +429,8 @@ static bool update_variables() // returns whether video dimensions have changed 
 		else if (strcmp(var.value,  "32:9") == 0) ws = 3209;
 		// "21:9" monitors (3440x1440, 5160x2160) are really 43:18
 		ws_display_aspect = strcmp(var.value, "21:9") == 0 ? 43.0 / 18.0
-		                  : strcmp(var.value, "19.5:9") == 0 ? 19.5 / 9.0 : 0.0;
+		                  : strcmp(var.value, "19.5:9") == 0 ? 19.5 / 9.0
+		                  : strcmp(var.value, "5:3") == 0 ? 5.0 / 3.0 : 0.0;
 	}
 	if (scale > HdToolkit::maxScale()) scale = HdToolkit::maxScale();
 	if (scale == 0) ws = 0;
@@ -649,8 +651,14 @@ static bool update_variables() // returns whether video dimensions have changed 
 		if (strcmp(var.value, "ON") == 0)
 			emulator->configure("Hacks/PPU/Mode7/Strwin", true);
 		else if (strcmp(var.value, "OFF") == 0)
-			emulator->configure("Hacks/PPU/Mode7/StrwinE", false);
+			emulator->configure("Hacks/PPU/Mode7/Strwin", false);
 	}
+
+	var.key = "bsnes_mode7_wsStale";
+	var.value = NULL;
+
+	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
+		emulator->configure("Hacks/PPU/Mode7/WsStale", strcmp(var.value, "ON") == 0);
 
 	//override with setting overrides (BSO) if any
 	program->applySettingOverrides();
@@ -891,9 +899,9 @@ void retro_get_system_info(retro_system_info *info)
 	info->library_name     = Emulator::Name;
 	// shown by the frontend; the suffix identifies the Super Metroid widescreen build
 #ifdef SMW_PGO
-	info->library_version  = "10.7.1 pgo";  //built with tools/smwide-bench/pgo-build.sh
+	info->library_version  = "10.7.2 pgo";  //built with tools/smwide-bench/pgo-build.sh
 #else
-	info->library_version  = "10.7.1";
+	info->library_version  = "10.7.2";
 #endif
 	info->need_fullpath    = true;
 	info->valid_extensions = "smc|sfc|gb|gbc|bs";

@@ -625,6 +625,7 @@ struct retro_core_option_definition option_defs_us[] = {
       {
          { "16:9",  NULL },
          { "16:10", NULL },
+         { "5:3",   "5:3 (Nintendo 3DS)" },
          { "21:9",  NULL },
          { "19.5:9", NULL },
          { "2:1",   NULL },
@@ -829,6 +830,16 @@ struct retro_core_option_definition option_defs_us[] = {
       {
          { "ON",  "enabled"  },
          { "OFF", "disabled" },
+      },
+      "OFF"
+   },
+   {
+      "bsnes_mode7_wsStale",
+      "Widescreen - Hide Stale Scenery",
+      "Experimental. Many 2D games stream their level into the background a column at a time, so with WideScreen Mode set to all the side areas can show leftover scenery from earlier screens. This leaves streamed scenery that belongs to a different part of the level out of the side areas. Helps for example Donkey Kong Country 2 and Super Double Dragon, but can cut holes into real scenery in other games (Teenage Mutant Ninja Turtles IV).",
+      {
+         { "OFF", "disabled" },
+         { "ON",  "enabled"  },
       },
       "OFF"
    },

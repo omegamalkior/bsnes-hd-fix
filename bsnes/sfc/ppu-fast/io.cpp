@@ -38,6 +38,7 @@ auto PPU::writeVRAM(uint8 data) -> void {
   if constexpr(Byte == 1) {
     vram[address] = vram[address] & 0x00ff | data << 8;
   }
+  wsMapWrite(address);
 }
 
 auto PPU::readOAM(uint10 address) -> uint8 {

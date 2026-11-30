@@ -108,6 +108,9 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   const uint64 planeMask = self.tileMode >= TileMode::BPP8 ? ~0ull : self.tileMode >= TileMode::BPP4 ? 0xffffffffull : 0xffffull;
   const uint wsAll = ppufast.widescreen();
   const bool aboveOn = self.aboveEnable, belowOn = self.belowEnable;
+  //leave stale parts of a streamed map out of the side areas (wsstale.cpp)
+  const bool wsCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide
+                    && !ppufast.smw.cart && ppufast.wsStaleOn() && ppufast.wsTag && ppufast.wsLayer[source].streams && ppufast.wsSteady[source];
   while(x < xhi) {
     uint hoffset = x + hscroll;
     uint voffset = y + vscroll;
@@ -137,6 +140,12 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
     hoffset &= hmask;
     voffset &= vmask;
+
+    if(wsCheck && (x + 8 <= 0 || x >= 256)
+    && wsStale(self, hoffset, voffset, x + (int)hscroll, (int)(y + vscroll), hmask, vmask)) {
+      x += 8;  //only tiles wholly in the side areas: the original picture is never changed
+      continue;
+    }
 
     uint tileNumber = smwWide ? smwWide[(voffset >> 3 & 31) * 128 + (hoffset >> 3 & 127)] : getTile(self, hoffset, voffset);
     uint mirrorY = tileNumber & 0x8000 ? 7 : 0;

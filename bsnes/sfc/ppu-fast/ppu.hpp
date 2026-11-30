@@ -28,6 +28,7 @@ struct PPU : PPUcounter {
   alwaysinline auto winXad(uint x, bool bel) const -> uint;
   alwaysinline auto winXadHd(uint x, bool bel) const -> uint;
   alwaysinline auto strwin() const -> bool;
+  alwaysinline auto wsStaleOn() const -> bool;
   alwaysinline auto vramExt(uint addr) const -> uint;
   alwaysinline auto bgGrad() const -> uint;
   alwaysinline auto windRad() const -> uint;
@@ -342,6 +343,30 @@ public:
   auto smwSpriteLatch() -> void;
   auto smwSpriteX(uint index, uint x9, bool& recorded) const -> int;
 
+  //wsstale.cpp: games that stream their level into a background map column by column only keep the
+  //part around the camera up to date; the rest of the map still holds what was there when the camera
+  //was elsewhere. widescreen shows that part in the side areas. every map word remembers the layer's
+  //scroll position when it was written, so stale map content can be left out of the side areas.
+  struct WsMapTag { uint16 h = 0, v = 0; uint32 frame = 0; int8_t dir = 0; };  //dir: way the layer was scrolling
+  struct WsLayer {
+    uint16 screenAddress = 0xffff;
+    uint8 screenSize = 0xff;
+    uint32 frame = 0;       //frame of the current batch of writes to this layer's map
+    uint count = 0;         //words written in that batch
+    uint16 h = 0, v = 0;    //scroll position during that batch
+    bool small = false;     //a previous batch was a small one (a column or row streamed in)
+    uint16 smallH = 0, smallV = 0;
+    uint streamed = 0;      //small batches at a new scroll position
+    bool streams = false;   //the game streams this layer's map while it scrolls
+  };
+  WsMapTag* wsTag = nullptr;  //one per VRAM word
+  WsLayer wsLayer[4];
+  uint16 wsScrollPrev[4] = {}, wsScrollCur[4] = {};  //each layer's scroll in the last two frames
+  bool wsSteady[4] = {};  //the layer has the same horizontal scroll on every line being rendered
+  uint32 wsFrame = 1;
+  auto wsReset() -> void;
+  auto wsMapWrite(uint address) -> void;
+
 
   uint ItemLimit = 0;
   uint TileLimit = 0;
@@ -366,6 +391,9 @@ public:
     //background.cpp
     auto renderBackground(PPU::IO::Background&, uint8 source) -> void;
     alwaysinline auto getTile(PPU::IO::Background&, uint hoffset, uint voffset) -> uint;
+    //wsstale.cpp
+    auto wsStale(PPU::IO::Background&, uint hoffset, uint voffset, int worldX, int worldY,
+                 uint hmask, uint vmask) const -> bool;
 
     //mode7.cpp
     auto renderMode7(PPU::IO::Background&, uint8 source) -> void;
