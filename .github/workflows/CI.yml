@@ -274,7 +274,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
-      TITLE: "bsnes-hd 10.7.2 (5:3, cleaner widescreen sides)"
+      TITLE: "bsnes-hd 10.7.2 (5:3, optional stale scenery filter)"
     steps:
     - uses: actions/checkout@v4
     - uses: actions/download-artifact@v4
