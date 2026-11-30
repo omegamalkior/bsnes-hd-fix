@@ -86,6 +86,9 @@ auto PPU::Line::flush() -> void {
       }
       ppu.wsSteady[n] = steady;
     }
+    for(uint y = 0; y < Line::count; y++) {
+      if(ppu.lines[Line::start + y].io.bgMode == 7) ppu.wsMode7Seen = true;
+    }
     if(ppu.hdScale() > 1) cacheMode7HD();
     #pragma omp parallel for if(Line::count >= 8)
     for(uint y = 0; y < Line::count; y++) {

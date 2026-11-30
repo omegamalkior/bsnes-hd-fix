@@ -30,6 +30,7 @@ struct PPU : PPUcounter {
   alwaysinline auto strwin() const -> bool;
   alwaysinline auto wsNoRepeatOn() const -> bool;
   alwaysinline auto wsStaleOn() const -> bool;
+  alwaysinline auto wsOldOn() const -> bool;
   alwaysinline auto vramExt(uint addr) const -> uint;
   alwaysinline auto bgGrad() const -> uint;
   alwaysinline auto windRad() const -> uint;
@@ -348,6 +349,23 @@ public:
     int left = 0, top = 0, width = 0, height = 0;  //the area, in world pixels
   } zelda;
   auto zeldaPower() -> void;
+
+  //mmxwide.cpp: Mega Man X2/X3 stages drawn into the side areas from the game's stage data
+  struct MmxWide {
+    bool cart = false;    //a Mega Man X game is loaded
+    bool on[2] = {};      //BG1, BG2: the side areas are drawn from the stage data this frame
+    uint screens[2] = {}; //where the layer's screens are in work RAM (0: not found)
+    uint table = 0xc0000; //where the blocks are in the ROM
+    uint retry[2] = {};   //frames until the next search
+    int scrollX[2] = {}, scrollY[2] = {};
+    const uint8_t* rom = nullptr;
+    uint romSize = 0;
+  } mmx;
+  auto mmxPower() -> void;
+  auto mmxFrame() -> void;
+  auto mmxWord(uint n, uint screens, int wx, int wy, int dir) const -> int;
+  auto mmxCheck(uint n, uint screens, uint step, uint& checked, uint& wrong, uint& varied) const -> void;
+  auto mmxTile(uint n, int x, int y) const -> int;
   auto zeldaFrame() -> void;
   auto zeldaTile(uint n, int x, int y) const -> int;
   auto smwFrame() -> void;
@@ -370,7 +388,13 @@ public:
     uint16 smallH = 0, smallV = 0;
     uint streamed = 0;      //small batches at a new scroll position
     bool streams = false;   //the game streams this layer's map while it scrolls
+    //leftovers of earlier screens (wsstale.cpp, wsOld): the camera cutting to a new screen means
+    //map words not written since belong to the screens before
+    uint32 scene = 0;       //frame the current screen started being drawn (0: no cut seen)
+    bool foreign = false;   //this frame, what is left over in the side areas does not look like the picture
+    uint judgedOld = 0, judgedKnown = 0;  //(debug)
   };
+  uint32* wsAge = nullptr;  //one per VRAM word: frame it was last written (0: not since power on or a state load)
   WsMapTag* wsTag = nullptr;  //one per VRAM word
   WsLayer wsLayer[4];
   uint16 wsScrollPrev[4] = {}, wsScrollCur[4] = {};  //each layer's scroll in the last two frames
@@ -378,6 +402,20 @@ public:
   uint32 wsFrame = 1;
   auto wsReset() -> void;
   auto wsMapWrite(uint address) -> void;
+  auto wsCutFrame() -> void;
+  auto wsJudgeFrame() -> void;
+  bool wsMode7Seen = false;  //the frame being drawn has Mode 7 lines
+  uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
+  bool wsCutValid[4] = {};
+  //page turns: a layer resting on a screen boundary slides exactly one screen to the next one
+  uint16 wsRestH[4] = {}, wsRestV[4] = {};
+  uint wsRestFrames[4] = {};
+  bool wsTurning[4] = {};
+  uint16 wsTurnFromH[4] = {}, wsTurnFromV[4] = {};
+  uint32 wsTurnStart[4] = {};
+  bool wsShown = false;     //the previous frame was displayed (not blanked or faded out)
+  uint32 wsDarkFrom = 0;    //first frame of the latest period the display was blanked or faded out
+  uint32 wsShownFrom = 0;   //first frame the display was shown again after it
 
 
   uint ItemLimit = 0;
@@ -404,6 +442,7 @@ public:
     auto renderBackground(PPU::IO::Background&, uint8 source) -> void;
     alwaysinline auto getTile(PPU::IO::Background&, uint hoffset, uint voffset) -> uint;
     //wsstale.cpp
+    auto wsOld(uint source, PPU::IO::Background&, uint hoffset, uint voffset) const -> bool;
     auto wsStale(PPU::IO::Background&, uint hoffset, uint voffset, int worldX, int worldY,
                  uint hmask, uint vmask) const -> bool;
 

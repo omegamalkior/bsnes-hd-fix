@@ -59,6 +59,7 @@ struct Configuration {
         uint igwinx = 128;
         bool strwin = false;
         bool wsNoRepeat = false;  //widescreen: do not repeat a map narrower than the line (ppu-fast/background.cpp)
+        bool wsOld = true;  //widescreen: leave leftovers of earlier screens out of the side areas (ppu-fast/wsstale.cpp)
         bool wsStale = false;  //leave stale streamed map content out of the side areas (ppu-fast/wsstale.cpp)
         uint vramExt = 0x7fff;
         uint bgGrad = 4;

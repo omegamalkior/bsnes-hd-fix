@@ -44,6 +44,7 @@ auto Configuration::process(Markup::Node document, bool load) -> void {
   bind(natural, "Hacks/PPU/Mode7/Igwinx", hacks.ppu.mode7.igwinx);
   bind(boolean, "Hacks/PPU/Mode7/Strwin", hacks.ppu.mode7.strwin);
   bind(boolean, "Hacks/PPU/Mode7/WsNoRepeat", hacks.ppu.mode7.wsNoRepeat);
+  bind(boolean, "Hacks/PPU/Mode7/WsOld", hacks.ppu.mode7.wsOld);
   bind(boolean, "Hacks/PPU/Mode7/WsStale", hacks.ppu.mode7.wsStale);
   bind(natural, "Hacks/PPU/Mode7/VramExt", hacks.ppu.mode7.vramExt);
   bind(natural, "Hacks/PPU/Mode7/BgGrad", hacks.ppu.mode7.bgGrad);

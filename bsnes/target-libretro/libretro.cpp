@@ -660,6 +660,12 @@ static bool update_variables() // returns whether video dimensions have changed 
 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
 		emulator->configure("Hacks/PPU/Mode7/WsNoRepeat", strcmp(var.value, "ON") == 0);
 
+	var.key = "bsnes_mode7_wsOld";
+	var.value = NULL;
+
+	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
+		emulator->configure("Hacks/PPU/Mode7/WsOld", strcmp(var.value, "OFF") != 0);
+
 	var.key = "bsnes_mode7_wsStale";
 	var.value = NULL;
 
@@ -1161,6 +1167,7 @@ unsigned retro_get_region()
 extern "C" uint8_t* bsnes_hd_wram();
 extern "C" uint16_t* bsnes_hd_vram();
 extern "C" uint16_t* bsnes_hd_bgregs();
+extern "C" uint32_t* bsnes_hd_wsage();
 extern "C" unsigned* bsnes_hd_smw_stats();
 
 void *retro_get_memory_data(unsigned id)
@@ -1168,7 +1175,8 @@ void *retro_get_memory_data(unsigned id)
 	if (id == RETRO_MEMORY_SYSTEM_RAM) return bsnes_hd_wram();
 	if (id == 0x534d57) return bsnes_hd_smw_stats();
 	if (id == 0x565241) return bsnes_hd_vram();    // debug: VRAM
-	if (id == 0x424752) return bsnes_hd_bgregs();  // debug: background registers  // Super Metroid widescreen self-check counters
+	if (id == 0x424752) return bsnes_hd_bgregs();  // debug: background registers
+	if (id == 0x414745) return bsnes_hd_wsage();   // debug: frame each VRAM word was written  // Super Metroid widescreen self-check counters
 	return nullptr;
 }
 

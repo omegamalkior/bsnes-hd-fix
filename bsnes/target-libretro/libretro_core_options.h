@@ -834,6 +834,16 @@ struct retro_core_option_definition option_defs_us[] = {
       "OFF"
    },
    {
+      "bsnes_mode7_wsOld",
+      "Widescreen - Hide Leftover Screens",
+      "When a game changes to a new screen (a title, a cut scene, a new room) it only redraws the part inside the original picture, so the side areas could still show pieces of the screens before. This leaves those leftovers out.",
+      {
+         { "ON",  "enabled"  },
+         { "OFF", "disabled" },
+      },
+      "ON"
+   },
+   {
       "bsnes_mode7_wsNoRepeat",
       "Widescreen - Don't Repeat Map Edges",
       "Experimental. A background map is often only 512 pixels wide, and at 32:9 the picture is wider than that, so a level the game scrolls through wraps around and shows its other side again at the far edges. This leaves those parts black instead. Layers the game only scrolls (most skies and patterns) keep repeating, but some skies are rewritten as they scroll and get cut too (F-Zero). A Link to the Past does not need this: its overworld is drawn from the game's own data.",

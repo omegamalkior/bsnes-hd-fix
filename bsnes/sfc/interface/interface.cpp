@@ -347,12 +347,23 @@ extern "C" uint8_t* bsnes_hd_wram() { return SuperFamicom::cpu.wram; }
 //debug (headless tests): VRAM and the background registers of the fast PPU
 extern "C" uint16_t* bsnes_hd_vram() { return (uint16_t*)SuperFamicom::ppufast.vram; }
 extern "C" uint16_t* bsnes_hd_bgregs() {
-  static uint16_t r[4 * 6];
-  auto& io = SuperFamicom::ppufast.io;
+  static uint16_t r[64];
+  auto& ppu = SuperFamicom::ppufast;
+  auto& io = ppu.io;
   SuperFamicom::PPUfast::IO::Background* b[4] = {&io.bg1, &io.bg2, &io.bg3, &io.bg4};
   for(int i = 0; i < 4; i++) {
-    r[i*6+0] = b[i]->screenAddress; r[i*6+1] = b[i]->screenSize; r[i*6+2] = b[i]->tiledataAddress;
-    r[i*6+3] = b[i]->hoffset; r[i*6+4] = b[i]->voffset; r[i*6+5] = b[i]->tileSize | io.bgMode << 4;
+    r[i*12+0] = b[i]->screenAddress; r[i*12+1] = b[i]->screenSize; r[i*12+2] = b[i]->tiledataAddress;
+    r[i*12+3] = b[i]->hoffset; r[i*12+4] = b[i]->voffset; r[i*12+5] = b[i]->tileSize | io.bgMode << 4;
+    r[i*12+6] = b[i]->aboveEnable | b[i]->belowEnable << 1 | b[i]->window.oneEnable << 2 | b[i]->window.oneInvert << 3
+              | b[i]->window.twoEnable << 4 | b[i]->window.twoInvert << 5 | b[i]->window.aboveEnable << 6 | b[i]->window.belowEnable << 7
+              | b[i]->window.mask << 8;
+    auto& l = ppu.wsLayer[i];
+    r[i*12+7] = l.scene & 0xffff; r[i*12+8] = l.streams << 1 | l.foreign << 2; r[i*12+9] = ppu.wsFrame & 0xffff;
+    r[i*12+10] = l.judgedOld; r[i*12+11] = l.judgedKnown;
   }
+  r[48] = io.window.oneLeft; r[49] = io.window.oneRight; r[50] = io.window.twoLeft; r[51] = io.window.twoRight;
+  r[52] = io.col.window.aboveMask | io.col.window.belowMask << 4;
+  r[53] = ppu.mmx.cart | ppu.mmx.on[0] << 1 | ppu.mmx.on[1] << 2; r[54] = ppu.mmx.screens[0]; r[55] = ppu.mmx.screens[1];
   return r;
 }
+extern "C" uint32_t* bsnes_hd_wsage() { return SuperFamicom::ppufast.wsAge; }

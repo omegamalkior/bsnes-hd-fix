@@ -18,6 +18,7 @@ PPU ppu;
 #include "serialization.cpp"
 #include "smwide.cpp"
 #include "zelda.cpp"
+#include "mmxwide.cpp"
 #include "wsstale.cpp"
 
 auto PPU::interlace() const -> bool { return ppubase.display.interlace; }
@@ -54,6 +55,7 @@ auto PPU::winXadHd(uint x, bool bel) const -> uint {
        || configuration.hacks.ppu.mode7.igwin >= 1 && ((bel ? io.col.window.belowMask : io.col.window.aboveMask) == 2)))
     ? (configuration.hacks.ppu.mode7.igwinx + widescreen()) * PPU::hdScale() : x; }  //x counts from the left edge of the widened line
 auto PPU::wsNoRepeatOn() const -> bool { return configuration.hacks.ppu.mode7.wsNoRepeat; }
+auto PPU::wsOldOn() const -> bool { return configuration.hacks.ppu.mode7.wsOld; }
 auto PPU::wsStaleOn() const -> bool { return configuration.hacks.ppu.mode7.wsStale; }
 auto PPU::strwin() const -> bool { if (smw.cart) return false; return configuration.hacks.ppu.mode7.strwin; }
 auto PPU::vramExt(uint addr) const -> uint { return addr & configuration.hacks.ppu.mode7.vramExt; }
@@ -142,11 +144,14 @@ auto PPU::scanline() -> void {
     io.obj.rangeOver = false;
     smwFrame();
     zeldaFrame();
+    mmxFrame();
     wsFrame++;
     for(uint n : range(4)) {
       wsScrollPrev[n] = wsScrollCur[n];
       wsScrollCur[n] = (n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4).hoffset & 1023;
     }
+    wsCutFrame();
+    wsJudgeFrame();
   }
 
   if(vcounter() > 0 && vcounter() < vdisp()) {
@@ -232,6 +237,7 @@ auto PPU::power(bool reset) -> void {
   frame = {};
   smwPower();
   zeldaPower();
+  mmxPower();
   wsReset();
 }
 

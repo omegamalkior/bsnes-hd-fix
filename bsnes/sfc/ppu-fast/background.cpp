@@ -102,9 +102,13 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   const bool zeldaSides = ws > 0 && source <= Source::BG2 && ppufast.zelda.on[source] && !hires && !offsetPerTileMode
                        && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.zelda.scrollX[source] & 1023)
                        && (self.voffset & 1023) == (ppufast.zelda.scrollY[source] & 1023);
+  //Mega Man X2/X3 stages: the side areas come from the game's stage data (mmxwide.cpp)
+  const bool mmxSides = ws > 0 && source <= Source::BG2 && ppufast.mmx.on[source] && !hires && !offsetPerTileMode
+                     && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.mmx.scrollX[source] & 1023)
+                     && (self.voffset & 1023) == (ppufast.mmx.scrollY[source] & 1023);
   //(the other layers of the overworld then hold overlays: sky, fog or tree tops, made to repeat)
   const bool zeldaOverlay = (ppufast.zelda.on[0] || ppufast.zelda.on[1]) && !zeldaSides;
-  if(ws > 0 && !hires && !offsetPerTileMode && !smwWide && !zeldaSides && !zeldaOverlay && ppufast.wsNoRepeatOn()
+  if(ws > 0 && !hires && !offsetPerTileMode && !smwWide && !zeldaSides && !mmxSides && !zeldaOverlay && ppufast.wsNoRepeatOn()
   && ppufast.wsLayer[source].streams) {
     //a line wider than the layer's map would show the same map columns twice. for a layer the game
     //streams its level into (wsstale.cpp) the console holds nothing for the rest, so draw each column
@@ -130,6 +134,8 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   //leave stale parts of a streamed map out of the side areas (wsstale.cpp)
   const bool wsCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide
                     && !ppufast.smw.cart && ppufast.wsStaleOn() && ppufast.wsTag && ppufast.wsLayer[source].streams && ppufast.wsSteady[source];
+  const bool wsOldCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide && !zeldaSides && !mmxSides
+                       && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].scene && ppufast.wsLayer[source].foreign;
   while(x < xhi) {
     uint hoffset = x + hscroll;
     uint voffset = y + vscroll;
@@ -160,7 +166,12 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     hoffset &= hmask;
     voffset &= vmask;
 
-    if(wsCheck && !zeldaSides && (x + 8 <= 0 || x >= 256)
+    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset)) {
+      x += 8;  //left over from an earlier screen (wsstale.cpp)
+      continue;
+    }
+
+    if(wsCheck && !zeldaSides && !mmxSides && (x + 8 <= 0 || x >= 256)
     && wsStale(self, hoffset, voffset, x + (int)hscroll, (int)(y + vscroll), hmask, vmask)) {
       x += 8;  //only tiles wholly in the side areas: the original picture is never changed
       continue;
@@ -170,6 +181,9 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     if(zeldaSides && (x + 8 <= 0 || x >= 256)) {
       zeldaWord = ppufast.zeldaTile(source, x, (int)y);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the area: nothing there
+    } else if(mmxSides && (x + 8 <= 0 || x >= 256)) {
+      zeldaWord = ppufast.mmxTile(source, x, (int)y);
+      if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the stage
     }
 
     uint tileNumber = zeldaWord >= 0 ? (uint)zeldaWord : smwWide ? smwWide[(voffset >> 3 & 31) * 128 + (hoffset >> 3 & 127)] : getTile(self, hoffset, voffset);
