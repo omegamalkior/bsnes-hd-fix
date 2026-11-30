@@ -87,7 +87,13 @@ auto PPU::Line::flush() -> void {
       ppu.wsSteady[n] = steady;
     }
     for(uint y = 0; y < Line::count; y++) {
-      if(ppu.lines[Line::start + y].io.bgMode == 7) ppu.wsMode7Seen = true;
+      const auto& lio = ppu.lines[Line::start + y].io;
+      if(lio.bgMode == 7) ppu.wsMode7Seen = true;
+      //(the scroll positions in the middle of the picture, below status bars, for wsJudgeFrame)
+      if(Line::start + y == 120) {
+        const PPU::IO::Background* b[4] = {&lio.bg1, &lio.bg2, &lio.bg3, &lio.bg4};
+        for(uint n : range(4)) ppu.wsMidH[n] = b[n]->hoffset, ppu.wsMidV[n] = b[n]->voffset, ppu.wsMidValid = true;
+      }
     }
     if(ppu.hdScale() > 1) cacheMode7HD();
     #pragma omp parallel for if(Line::count >= 8)

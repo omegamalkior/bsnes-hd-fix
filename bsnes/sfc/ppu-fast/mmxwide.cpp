@@ -117,6 +117,11 @@ auto PPU::mmxFrame() -> void {
   }
 }
 
+//the tilemap word at stage position (wx, wy) of layer n, for drawing (dir: side area, see mmxWord)
+auto PPU::mmxLineWord(uint n, int wx, int wy, int dir) const -> int {
+  return mmxWord(n, mmx.screens[n], wx, wy, dir);
+}
+
 //the tilemap word for a tile of layer n in the side areas: -1 = nothing there
 auto PPU::mmxTile(uint n, int x, int y) const -> int {
   return mmxWord(n, mmx.screens[n], mmx.scrollX[n] + x, mmx.scrollY[n] + y, x < 0 ? -1 : 1);

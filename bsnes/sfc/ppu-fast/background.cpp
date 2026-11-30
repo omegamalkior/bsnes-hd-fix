@@ -33,7 +33,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //again in the widescreen areas (repeated menu text, title screens), so it is not widened.
       //(wider maps are left alone: their wrap-around is what Mode 7 horizons and starfields rely on)
       bool oneScreenWide = self.tileSize == 0 && !(self.screenSize & 1) && io.bgMode != 5 && io.bgMode != 6;
-      if (oneScreenWide) ws = 0;
+      //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
+      bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
+      if (levelData) {}
+      else if (oneScreenWide) ws = 0;
       else if (wsConf == 15 && self.tileSize == 0 && self.hoffset == 0) ws = 0;
       else if (wsConf == 16 && self.tileSize == 0 && self.hoffset == 0 && self.voffset == 0) ws = 0;
     } else if(wsConf == 0
@@ -102,10 +105,18 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   const bool zeldaSides = ws > 0 && source <= Source::BG2 && ppufast.zelda.on[source] && !hires && !offsetPerTileMode
                        && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.zelda.scrollX[source] & 1023)
                        && (self.voffset & 1023) == (ppufast.zelda.scrollY[source] & 1023);
-  //Mega Man X2/X3 stages: the side areas come from the game's stage data (mmxwide.cpp)
-  const bool mmxSides = ws > 0 && source <= Source::BG2 && ppufast.mmx.on[source] && !hires && !offsetPerTileMode
-                     && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.mmx.scrollX[source] & 1023)
-                     && (self.voffset & 1023) == (ppufast.mmx.scrollY[source] & 1023);
+  //Mega Man X stages: the side areas come from the game's stage data (mmxwide.cpp). each line is
+  //checked on its own at its own scroll position (layers scroll at different speeds in bands)
+  bool mmxSides = ws > 0 && source <= Source::BG2 && ppufast.mmx.on[source] && !hires && !offsetPerTileMode
+               && !self.mosaicEnable && !self.tileSize;
+  if(mmxSides) {
+    uint wrong = 0;
+    for(int cx = -(int)(hscroll & 7); cx < 256; cx += 8) {
+      int word = ppufast.mmxLineWord(source, (int)hscroll + cx, (int)(y + vscroll), 0);
+      if(word < 0 || (uint)word != getTile(self, (cx + hscroll) & hmask, (y + vscroll) & vmask)) wrong++;
+    }
+    mmxSides = wrong <= 1;
+  }
   //(the other layers of the overworld then hold overlays: sky, fog or tree tops, made to repeat)
   const bool zeldaOverlay = (ppufast.zelda.on[0] || ppufast.zelda.on[1]) && !zeldaSides;
   if(ws > 0 && !hires && !offsetPerTileMode && !smwWide && !zeldaSides && !mmxSides && !zeldaOverlay && ppufast.wsNoRepeatOn()
@@ -135,7 +146,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   const bool wsCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide
                     && !ppufast.smw.cart && ppufast.wsStaleOn() && ppufast.wsTag && ppufast.wsLayer[source].streams && ppufast.wsSteady[source];
   const bool wsOldCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide && !zeldaSides && !mmxSides
-                       && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].scene && ppufast.wsLayer[source].foreign;
+                       && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].foreign;
   while(x < xhi) {
     uint hoffset = x + hscroll;
     uint voffset = y + vscroll;
@@ -166,7 +177,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     hoffset &= hmask;
     voffset &= vmask;
 
-    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset)) {
+    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset, x >= 256)) {
       x += 8;  //left over from an earlier screen (wsstale.cpp)
       continue;
     }
@@ -182,7 +193,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       zeldaWord = ppufast.zeldaTile(source, x, (int)y);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the area: nothing there
     } else if(mmxSides && (x + 8 <= 0 || x >= 256)) {
-      zeldaWord = ppufast.mmxTile(source, x, (int)y);
+      zeldaWord = ppufast.mmxLineWord(source, (int)hscroll + x, (int)(y + vscroll), x < 0 ? -1 : 1);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the stage
     }
 

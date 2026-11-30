@@ -366,6 +366,7 @@ public:
   auto mmxWord(uint n, uint screens, int wx, int wy, int dir) const -> int;
   auto mmxCheck(uint n, uint screens, uint step, uint& checked, uint& wrong, uint& varied) const -> void;
   auto mmxTile(uint n, int x, int y) const -> int;
+  auto mmxLineWord(uint n, int wx, int wy, int dir) const -> int;
   auto zeldaFrame() -> void;
   auto zeldaTile(uint n, int x, int y) const -> int;
   auto smwFrame() -> void;
@@ -392,6 +393,7 @@ public:
     //map words not written since belong to the screens before
     uint32 scene = 0;       //frame the current screen started being drawn (0: no cut seen)
     bool foreign = false;   //this frame, what is left over in the side areas does not look like the picture
+    uint8 foreignSide[2] = {};  //per side area (left, right): 1 leftovers (old tiles), 2 garbage (all tiles)
     uint judgedOld = 0, judgedKnown = 0;  //(debug)
   };
   uint32* wsAge = nullptr;  //one per VRAM word: frame it was last written (0: not since power on or a state load)
@@ -405,8 +407,12 @@ public:
   auto wsCutFrame() -> void;
   auto wsJudgeFrame() -> void;
   bool wsMode7Seen = false;  //the frame being drawn has Mode 7 lines
+  uint16 wsMidH[4] = {}, wsMidV[4] = {};  //each layer's scroll in the middle of the last frame
+  bool wsMidValid = false;
   uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
   bool wsCutValid[4] = {};
+  uint16 wsCutAddr[4] = {};
+  uint8 wsCutSize[4] = {};
   //page turns: a layer resting on a screen boundary slides exactly one screen to the next one
   uint16 wsRestH[4] = {}, wsRestV[4] = {};
   uint wsRestFrames[4] = {};
@@ -442,7 +448,7 @@ public:
     auto renderBackground(PPU::IO::Background&, uint8 source) -> void;
     alwaysinline auto getTile(PPU::IO::Background&, uint hoffset, uint voffset) -> uint;
     //wsstale.cpp
-    auto wsOld(uint source, PPU::IO::Background&, uint hoffset, uint voffset) const -> bool;
+    auto wsOld(uint source, PPU::IO::Background&, uint hoffset, uint voffset, bool right) const -> bool;
     auto wsStale(PPU::IO::Background&, uint hoffset, uint voffset, int worldX, int worldY,
                  uint hmask, uint vmask) const -> bool;
 

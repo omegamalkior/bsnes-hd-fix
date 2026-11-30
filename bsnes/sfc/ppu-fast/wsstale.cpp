@@ -48,6 +48,8 @@ auto PPU::wsCutFrame() -> void {
       if(dh >= 512) dh -= 1024;
       if(dv >= 512) dv -= 1024;
       bool cut = abs(dh) >= wsCutPixels || abs(dv) >= wsCutPixels;
+      //(switching the layer to another map in memory is a new screen too)
+      if(bg.screenAddress != wsCutAddr[n] || bg.screenSize != wsCutSize[n]) cut = true;
       uint32 cutScene = 0;
       //page turns (a story book turning to its next page): resting on a screen boundary, sliding
       //and coming to rest exactly one screen further. a camera following a player hardly ever
@@ -80,6 +82,7 @@ auto PPU::wsCutFrame() -> void {
       }
     }
     wsCutH[n] = h, wsCutV[n] = v, wsCutValid[n] = true;
+    wsCutAddr[n] = bg.screenAddress, wsCutSize[n] = bg.screenSize;
   }
   wsShown = shown;
 }
@@ -95,10 +98,18 @@ auto PPU::wsJudgeFrame() -> void {
   for(uint n : range(4)) {
     auto& layer = wsLayer[n];
     layer.foreign = false;
+    layer.foreignSide[0] = layer.foreignSide[1] = false;
     auto& bg = *layers[n];
-    if(mode7 || !layer.scene || !wsAge || !wsExt || bg.tileMode == TileMode::Mode7 || bg.tileMode == TileMode::Inactive) continue;
-    if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) continue;
+    if(mode7 || !wsAge || !wsExt || bg.tileMode == TileMode::Mode7 || bg.tileMode == TileMode::Inactive) continue;
+    if(layer.scene && (bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize)) continue;
     uint tile = 8 << bg.tileSize;
+    //judged at the scroll position each line of the last frame had (status bars and bands are often
+    //scrolled differently from the rest)
+    auto lineScroll = [&](uint py, uint16& sh, uint16& sv) {
+      const auto& lio = lines[min(py, 223u)].io;
+      const IO::Background& lb = n == 0 ? lio.bg1 : n == 1 ? lio.bg2 : n == 2 ? lio.bg3 : lio.bg4;
+      sh = lb.hoffset, sv = lb.voffset;
+    };
     uint mapW = (bg.screenSize & 1 ? 64 : 32) * tile, mapH = (bg.screenSize & 2 ? 64 : 32) * tile;
     auto word = [&](uint px, uint py) -> uint {  //map word address at map pixel position
       px &= mapW - 1, py &= mapH - 1;
@@ -108,33 +119,85 @@ auto PPU::wsJudgeFrame() -> void {
       if(ty & 32) offset += bg.screenSize & 1 ? 2048 : 1024;
       return (bg.screenAddress + offset) & 0x7fff;
     };
+    auto wordAt = [&](int px, uint py) -> uint {  //map word at picture position (px, py)
+      uint16 sh, sv;
+      lineScroll(py, sh, sv);
+      return word(sh + px, sv + py);
+    };
     //the tiles inside the picture
     static uint64 seen[1024];
     memory::fill<uint64>(seen, 1024);
+    uint palettes = 0;  //palettes the picture's tiles use
     for(uint py = 0; py < 224; py += tile) for(uint px = 0; px < 256 + tile; px += tile) {
-      uint16 w = vram[word(bg.hoffset + px, bg.voffset + py)];
+      uint16 w = vram[wordAt(px, py)];
       seen[w >> 6] |= 1ull << (w & 63);
+      if(w) palettes |= 1 << (w >> 10 & 7);
     }
-    //the old tiles in the side areas (each different tile counted once: a sky or a pattern repeats a
-    //few tiles, another screen is mostly tiles of its own)
-    static uint64 counted[1024];
-    memory::fill<uint64>(counted, 1024);
-    uint old = 0, known = 0;
+    //each side area: its tiles (after a cut: only those not written since), each different tile counted
+    //once. a sky or a pattern repeats a few tiles the picture also shows; another screen, or garbage
+    //(map memory the game never wrote for this layer, or uses for something else), is mostly tiles of its own
     int ext = min((int)wsExt, (int)(mapW - 256) / 2);
-    for(uint py = 0; py < 224; py += tile) {
-      for(int px = -ext; px < 256 + ext; px += tile) {
-        if(px > -(int)tile && px < 256) continue;
-        uint a = word(bg.hoffset + px, bg.voffset + py);
-        if(wsAge[a] >= layer.scene) continue;
-        uint16 w = vram[a];
-        if(!w || counted[w >> 6] >> (w & 63) & 1) continue;
-        counted[w >> 6] |= 1ull << (w & 63);
-        old++;
-        if(seen[w >> 6] >> (w & 63) & 1) known++;
+    //how coherent a region is: how often neighbouring tiles share a palette, and have nearby tile
+    //numbers. art is drawn in coherent pieces; garbage is not
+    auto coherence = [&](int x0, int x1, uint& pairs, uint& samePalette, uint& near) {
+      pairs = samePalette = near = 0;
+      for(uint py = 0; py + tile < 224; py += tile) {
+        for(int px = x0; px + (int)tile < x1; px += (int)tile) {
+          uint16 a = vram[wordAt(px, py)];
+          if(!a) continue;
+          uint16 others[2] = {vram[wordAt(px + tile, py)], vram[wordAt(px, py + tile)]};
+          for(uint16 o : others) {
+            if(!o) continue;
+            pairs++;
+            samePalette += (a >> 10 & 7) == (o >> 10 & 7);
+            near += abs((int)(a & 1023) - (int)(o & 1023)) <= 16;
+          }
+        }
       }
+    };
+    uint picPairs, picSame, picNear;
+    coherence(0, 256, picPairs, picSame, picNear);
+    uint olds = 0;
+    for(uint side : range(2)) {
+      //all: every tile in the side area; old: only those not written since the screen began
+      uint all = 0, allKnown = 0, allUnseen = 0, old = 0, oldKnown = 0;
+      static uint64 counted[1024];
+      memory::fill<uint64>(counted, 1024);
+      for(uint py = 0; py < 224; py += tile) {
+        for(int px = side ? 256 : -ext; px < (side ? 256 + ext : -(int)tile + 1); px += tile) {
+          uint a = wordAt(px, py);
+          uint16 w = vram[a];
+          if(!w || counted[w >> 6] >> (w & 63) & 1) continue;
+          counted[w >> 6] |= 1ull << (w & 63);
+          bool known = seen[w >> 6] >> (w & 63) & 1;
+          all++, allKnown += known;
+          if(!(palettes >> (w >> 10 & 7) & 1)) allUnseen++;
+          if(layer.scene && wsAge[a] < layer.scene) old++, oldKnown += known;
+        }
+      }
+      //after a cut: leftovers of the screen before (only the tiles not written since are left out)
+      uint8 mode = 0;
+      if(layer.scene && old && oldKnown * 100 < old * 45) mode = 1;
+      //at any time: what is plainly unrelated to the picture (garbage: map memory the game never wrote
+      //for this layer, or uses for something else) -- tiles the picture does not show, many of them in
+      //colours (palettes) the picture does not use at all. new scenery coming into view uses the level's
+      //own colours. the whole side area of the layer is left out
+      uint minimum = 48 / (tile / 8) / (tile / 8);  //(16x16 tiles: a quarter as many)
+      if(!mode && all >= minimum) {
+        //almost nothing the picture shows, mostly in colours it does not use: a stray copy of other art
+        bool unrelated = allKnown * 100 < all * 3 && allUnseen * 100 >= all * 60;
+        //little the picture shows, and much less coherent than the picture: garbage
+        uint pairs, same, near;
+        coherence(side ? 256 : -ext, side ? 256 + ext : 0, pairs, same, near);
+        bool incoherent = pairs >= minimum && picPairs >= minimum && allKnown * 100 < all * 25
+                       && same * 100 * picPairs <= (picSame * 100 - picPairs * 20) * pairs
+                       && near * 100 * picPairs <= (picNear * 100 - picPairs * 20) * pairs;
+        if(unrelated || incoherent) mode = 2;
+      }
+      layer.foreignSide[side] = mode;
+      if(side == 0) layer.judgedOld = all, layer.judgedKnown = allKnown;
     }
-    layer.foreign = old && known * 100 < old * 45;
-    layer.judgedOld = old, layer.judgedKnown = known;
+    layer.foreign = layer.foreignSide[0] || layer.foreignSide[1];
   }
 }
 
@@ -156,9 +219,11 @@ auto PPU::wsMapWrite(uint address) -> void {
     uint words = 1024 << ((bg.screenSize & 1) + (bg.screenSize >> 1 & 1));
     if(((address - bg.screenAddress) & 0x7fff) >= words) continue;
     if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) {
-      layer = {};  //the layer now uses a different map: start over
+      uint32 scene = layer.scene;
+      layer = {};  //the layer now uses a different map: start over (keeping when its screen began)
       layer.screenAddress = bg.screenAddress;
       layer.screenSize = bg.screenSize;
+      layer.scene = scene;
     }
     uint16 h = bg.hoffset & 1023, v = bg.voffset & 1023;
     if(layer.frame != wsFrame) {
@@ -199,9 +264,10 @@ auto PPU::wsMapWrite(uint address) -> void {
 }
 
 //a tile of a layer in the side areas: is it left over from a screen before the current one?
-auto PPU::Line::wsOld(uint source, PPU::IO::Background& self, uint hoffset, uint voffset) const -> bool {
+auto PPU::Line::wsOld(uint source, PPU::IO::Background& self, uint hoffset, uint voffset, bool right) const -> bool {
   const auto& layer = ppufast.wsLayer[source];
-  if(!layer.scene || !ppufast.wsAge) return false;
+  if(!layer.foreignSide[right] || !ppufast.wsAge) return false;
+  if(layer.foreignSide[right] == 2) return true;  //unrelated to the picture altogether
   if(self.screenAddress != layer.screenAddress || self.screenSize != layer.screenSize) return false;
   uint tileSize = 3 + self.tileSize;
   uint screenX = self.screenSize & 1 ? 32 << 5 : 0;
