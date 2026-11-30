@@ -50,7 +50,7 @@ auto PPU::winXadHd(uint x, bool bel) const -> uint {
   return (configuration.hacks.ppu.mode7.igwin != 0 && (configuration.hacks.ppu.mode7.igwin >= 3
        || configuration.hacks.ppu.mode7.igwin >= 2 && ((bel ? io.col.window.belowMask : io.col.window.aboveMask) == 0)
        || configuration.hacks.ppu.mode7.igwin >= 1 && ((bel ? io.col.window.belowMask : io.col.window.aboveMask) == 2)))
-    ? configuration.hacks.ppu.mode7.igwinx * PPU::hdScale() : x; }
+    ? (configuration.hacks.ppu.mode7.igwinx + widescreen()) * PPU::hdScale() : x; }  //x counts from the left edge of the widened line
 auto PPU::strwin() const -> bool { if (smw.cart) return false; return configuration.hacks.ppu.mode7.strwin; }
 auto PPU::vramExt(uint addr) const -> uint { return addr & configuration.hacks.ppu.mode7.vramExt; }
 auto PPU::bgGrad() const -> uint { return !hd() ? 0 : configuration.hacks.ppu.mode7.bgGrad; }

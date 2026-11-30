@@ -891,9 +891,9 @@ void retro_get_system_info(retro_system_info *info)
 	info->library_name     = Emulator::Name;
 	// shown by the frontend; the suffix identifies the Super Metroid widescreen build
 #ifdef SMW_PGO
-	info->library_version  = "10.7.0 pgo";  //built with tools/smwide-bench/pgo-build.sh
+	info->library_version  = "10.7.1 pgo";  //built with tools/smwide-bench/pgo-build.sh
 #else
-	info->library_version  = "10.7.0";
+	info->library_version  = "10.7.1";
 #endif
 	info->need_fullpath    = true;
 	info->valid_extensions = "smc|sfc|gb|gbc|bs";

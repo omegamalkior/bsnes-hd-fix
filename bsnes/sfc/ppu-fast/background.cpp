@@ -28,10 +28,14 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     } else if(wsConf == 13) {
       ws = 0;
       autoCrop = true;
-    } else if(wsConf == 15) {
-      if (self.tileSize == 0 && self.hoffset == 0) ws = 0;
-    } else if(wsConf == 16) {
-      if (self.tileSize == 0 && self.hoffset == 0 && self.voffset == 0) ws = 0;
+    } else if(wsConf == 15 || wsConf == 16) {
+      //auto: a layer whose map is only one screen (256 pixels) wide can only show its own other edge
+      //again in the widescreen areas (repeated menu text, title screens), so it is not widened.
+      //(wider maps are left alone: their wrap-around is what Mode 7 horizons and starfields rely on)
+      bool oneScreenWide = self.tileSize == 0 && !(self.screenSize & 1) && io.bgMode != 5 && io.bgMode != 6;
+      if (oneScreenWide) ws = 0;
+      else if (wsConf == 15 && self.tileSize == 0 && self.hoffset == 0) ws = 0;
+      else if (wsConf == 16 && self.tileSize == 0 && self.hoffset == 0 && self.voffset == 0) ws = 0;
     } else if(wsConf == 0
         || (wsConf >= 2 && wsConf <= 11 && (((wsConf % 2) != 0) == (y < (((int)(wsConf / 2)) * 40))))
         || (wsConf >= 1000 && wsConf < 3000 && ((wsConf < 2000) != (y < ((int)(wsConf % 1000)))))
