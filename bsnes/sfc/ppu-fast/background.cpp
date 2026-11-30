@@ -33,6 +33,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //again in the widescreen areas (repeated menu text, title screens), so it is not widened.
       //(wider maps are left alone: their wrap-around is what Mode 7 horizons and starfields rely on)
       bool oneScreenWide = self.tileSize == 0 && !(self.screenSize & 1) && io.bgMode != 5 && io.bgMode != 6;
+      //(but one the game scrolls sideways wraps around on screen by design, such as a sky or a sea in
+      //bands moving at their own speeds, or rippling water: repeated it continues seamlessly. lines
+      //left unscrolled, such as status bar text, stay as they are)
+      if(oneScreenWide && (self.hoffset & 255) && ppufast.wsMoving[source]) oneScreenWide = false;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
       if (levelData) {}
@@ -145,6 +149,12 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   //leave stale parts of a streamed map out of the side areas (wsstale.cpp)
   const bool wsCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide
                     && !ppufast.smw.cart && ppufast.wsStaleOn() && ppufast.wsTag && ppufast.wsLayer[source].streams && ppufast.wsSteady[source];
+  //which side's part of the map a side area tile shows (wider than the map, the side areas repeat it:
+  //the far left shows the part of the map judged as the right side, see wsJudgeFrame)
+  auto wsOldRight = [](int x, uint hmask) -> bool {
+    int width = hmask + 1, r = ((x % width) + width) % width;
+    return r >= 256 && r < 256 + (width - 256) / 2;
+  };
   const bool wsOldCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide && !zeldaSides && !mmxSides
                        && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].foreign;
   while(x < xhi) {
@@ -177,7 +187,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     hoffset &= hmask;
     voffset &= vmask;
 
-    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset, x >= 256)) {
+    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset, wsOldRight(x, hmask))) {
       x += 8;  //left over from an earlier screen (wsstale.cpp)
       continue;
     }

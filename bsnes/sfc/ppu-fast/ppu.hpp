@@ -400,14 +400,21 @@ public:
   WsMapTag* wsTag = nullptr;  //one per VRAM word
   WsLayer wsLayer[4];
   uint16 wsScrollPrev[4] = {}, wsScrollCur[4] = {};  //each layer's scroll in the last two frames
+  uint16 wsLineH[4][240] = {};  //each layer's horizontal scroll on each line of the last frame
+  uint32 wsLineMovedAt[4][240] = {};  //the last frame each line of each layer was scrolled sideways
+  auto wsLineMoving(uint n, uint y) const -> bool { return y < 240 && wsLineMovedAt[n][y] && wsFrame - wsLineMovedAt[n][y] < 16; }
+  bool wsMoving[4] = {};  //some line of the layer is being scrolled sideways (in this screen)
   bool wsSteady[4] = {};  //the layer has the same horizontal scroll on every line being rendered
   uint32 wsFrame = 1;
   auto wsReset() -> void;
   auto wsMapWrite(uint address) -> void;
   auto wsCutFrame() -> void;
   auto wsJudgeFrame() -> void;
+  auto wsBg(uint n) -> IO::Background&;
   bool wsMode7Seen = false;  //the frame being drawn has Mode 7 lines
   uint16 wsMidH[4] = {}, wsMidV[4] = {};  //each layer's scroll in the middle of the last frame
+  IO::Background wsMidBg[4];  //each layer as the middle of the last frame was drawn with it (games
+                              //change maps and scroll for status bars after line 0)
   bool wsMidValid = false;
   uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
   bool wsCutValid[4] = {};

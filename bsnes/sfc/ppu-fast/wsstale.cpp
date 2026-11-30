@@ -14,6 +14,13 @@
 //experimental and off unless the "Widescreen - Hide Stale Scenery" core option is on: games stream
 //their maps in too many ways for this to be right every time (it cuts holes in TMNT IV).
 
+//a layer as the game shows it: as the middle of the last frame was drawn (games set up their maps and
+//scroll positions during the frame, for status bars and split screens), else the registers now
+auto PPU::wsBg(uint n) -> IO::Background& {
+  if(wsMidValid) return wsMidBg[n];
+  return n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4;
+}
+
 auto PPU::wsReset() -> void {
   if(wsTag) memory::fill<WsMapTag>(wsTag, 32768);
   if(wsAge) memory::fill<uint32>(wsAge, 32768);
@@ -21,6 +28,9 @@ auto PPU::wsReset() -> void {
   wsFrame = 1;
   for(uint n : range(4)) wsCutValid[n] = false, wsRestFrames[n] = 0, wsTurning[n] = false;
   wsShown = false, wsDarkFrom = 0, wsShownFrom = 0;
+  wsMidValid = false;
+  for(uint n : range(4)) for(uint y : range(240)) wsLineMovedAt[n][y] = 0, wsLineH[n][y] = 0;
+  for(uint n : range(4)) wsMoving[n] = false;
 }
 
 //a batch of at least this many words written to one map in one frame loads a screen or a level
@@ -39,15 +49,27 @@ auto PPU::wsCutFrame() -> void {
   bool shown = !io.displayDisable && io.displayBrightness > 0;
   if(!shown && wsShown) wsDarkFrom = wsFrame;
   if(shown && !wsShown) wsShownFrom = wsFrame;
-  IO::Background* layers[4] = {&io.bg1, &io.bg2, &io.bg3, &io.bg4};
   for(uint n : range(4)) {
-    auto& bg = *layers[n];
+    auto& bg = wsBg(n);
     uint16 h = bg.hoffset & 1023, v = bg.voffset & 1023;
-    if(wsCutValid[n] && bg.tileMode != TileMode::Mode7 && bg.tileMode != TileMode::Inactive) {
+    //(a layer not shown as a tile map in this mode keeps what it had: games switch a layer to another map
+    //while it is off or in Mode 7, and that is a new screen as well once it is shown again)
+    if(bg.tileMode == TileMode::Inactive || bg.tileMode == TileMode::Mode7) continue;
+    if(wsCutValid[n]) {
       int dh = (int)((h - wsCutH[n]) & 1023), dv = (int)((v - wsCutV[n]) & 1023);
       if(dh >= 512) dh -= 1024;
       if(dv >= 512) dv -= 1024;
-      bool cut = abs(dh) >= wsCutPixels || abs(dv) >= wsCutPixels;
+      //(a layer scrolled line by line, such as waves, jumps about every frame without changing screens)
+      bool steady = true;
+      int first = -1;
+      for(uint y = 1; y < 224 && steady; y++) {
+        const auto& lio = lines[y].io;
+        const auto& lb = n == 0 ? lio.bg1 : n == 1 ? lio.bg2 : n == 2 ? lio.bg3 : lio.bg4;
+        if(lio.displayDisable || (!lb.aboveEnable && !lb.belowEnable)) continue;
+        if(first < 0) first = lb.hoffset & 1023;
+        else if((lb.hoffset & 1023) != first) steady = false;
+      }
+      bool cut = steady && (abs(dh) >= wsCutPixels || abs(dv) >= wsCutPixels);
       //(switching the layer to another map in memory is a new screen too)
       if(bg.screenAddress != wsCutAddr[n] || bg.screenSize != wsCutSize[n]) cut = true;
       uint32 cutScene = 0;
@@ -70,6 +92,7 @@ auto PPU::wsCutFrame() -> void {
         wsRestFrames[n] = 0;
       }
       if(cut) {
+        for(auto& at : wsLineMovedAt[n]) at = 0;  //(scrolling before a new screen says nothing about it)
         auto& layer = wsLayer[n];
         if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) {
           layer = {};
@@ -94,21 +117,28 @@ auto PPU::wsCutFrame() -> void {
 auto PPU::wsJudgeFrame() -> void {
   bool mode7 = wsMode7Seen;
   wsMode7Seen = false;
-  IO::Background* layers[4] = {&io.bg1, &io.bg2, &io.bg3, &io.bg4};
   for(uint n : range(4)) {
     auto& layer = wsLayer[n];
     layer.foreign = false;
     layer.foreignSide[0] = layer.foreignSide[1] = false;
-    auto& bg = *layers[n];
+    auto& bg = wsBg(n);
     if(mode7 || !wsAge || !wsExt || bg.tileMode == TileMode::Mode7 || bg.tileMode == TileMode::Inactive) continue;
     if(layer.scene && (bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize)) continue;
     uint tile = 8 << bg.tileSize;
     //judged at the scroll position each line of the last frame had (status bars and bands are often
     //scrolled differently from the rest)
-    auto lineScroll = [&](uint py, uint16& sh, uint16& sv) {
+    auto lineBg = [&](uint py) -> const IO::Background& {
       const auto& lio = lines[min(py, 223u)].io;
-      const IO::Background& lb = n == 0 ? lio.bg1 : n == 1 ? lio.bg2 : n == 2 ? lio.bg3 : lio.bg4;
+      return n == 0 ? lio.bg1 : n == 1 ? lio.bg2 : n == 2 ? lio.bg3 : lio.bg4;
+    };
+    auto lineScroll = [&](uint py, uint16& sh, uint16& sv) {
+      const auto& lb = lineBg(py);
       sh = lb.hoffset, sv = lb.voffset;
+    };
+    //(lines drawn from another map, such as a status bar, are not part of this layer's side areas)
+    auto lineOwn = [&](uint py) -> bool {
+      const auto& lb = lineBg(py);
+      return lb.screenAddress == bg.screenAddress && lb.screenSize == bg.screenSize && lb.tileMode == bg.tileMode;
     };
     uint mapW = (bg.screenSize & 1 ? 64 : 32) * tile, mapH = (bg.screenSize & 2 ? 64 : 32) * tile;
     auto word = [&](uint px, uint py) -> uint {  //map word address at map pixel position
@@ -129,6 +159,7 @@ auto PPU::wsJudgeFrame() -> void {
     memory::fill<uint64>(seen, 1024);
     uint palettes = 0;  //palettes the picture's tiles use
     for(uint py = 0; py < 224; py += tile) for(uint px = 0; px < 256 + tile; px += tile) {
+      if(!lineOwn(py)) continue;
       uint16 w = vram[wordAt(px, py)];
       seen[w >> 6] |= 1ull << (w & 63);
       if(w) palettes |= 1 << (w >> 10 & 7);
@@ -136,12 +167,16 @@ auto PPU::wsJudgeFrame() -> void {
     //each side area: its tiles (after a cut: only those not written since), each different tile counted
     //once. a sky or a pattern repeats a few tiles the picture also shows; another screen, or garbage
     //(map memory the game never wrote for this layer, or uses for something else), is mostly tiles of its own
-    int ext = min((int)wsExt, (int)(mapW - 256) / 2);
+    //(always the whole rest of the map, half of it on each side, whatever the aspect ratio: every ratio
+    //shows the same verdict, and further out the map repeats, so parts of the side areas beyond that
+    //half show the other side's part of the map)
+    int ext = (int)(mapW - 256) / 2;
     //how coherent a region is: how often neighbouring tiles share a palette, and have nearby tile
     //numbers. art is drawn in coherent pieces; garbage is not
     auto coherence = [&](int x0, int x1, uint& pairs, uint& samePalette, uint& near) {
       pairs = samePalette = near = 0;
       for(uint py = 0; py + tile < 224; py += tile) {
+        if(!lineOwn(py) || !lineOwn(py + tile)) continue;
         for(int px = x0; px + (int)tile < x1; px += (int)tile) {
           uint16 a = vram[wordAt(px, py)];
           if(!a) continue;
@@ -164,6 +199,7 @@ auto PPU::wsJudgeFrame() -> void {
       static uint64 counted[1024];
       memory::fill<uint64>(counted, 1024);
       for(uint py = 0; py < 224; py += tile) {
+        if(!lineOwn(py)) continue;
         for(int px = side ? 256 : -ext; px < (side ? 256 + ext : -(int)tile + 1); px += tile) {
           uint a = wordAt(px, py);
           uint16 w = vram[a];
@@ -183,16 +219,22 @@ auto PPU::wsJudgeFrame() -> void {
       //colours (palettes) the picture does not use at all. new scenery coming into view uses the level's
       //own colours. the whole side area of the layer is left out
       uint minimum = 48 / (tile / 8) / (tile / 8);  //(16x16 tiles: a quarter as many)
-      if(!mode && all >= minimum) {
+      if(!mode && all >= min(minimum, 16u)) {
         //almost nothing the picture shows, mostly in colours it does not use: a stray copy of other art
-        bool unrelated = allKnown * 100 < all * 3 && allUnseen * 100 >= all * 60;
+        bool unrelated = all >= minimum && ((allKnown * 100 < all * 3 && allUnseen * 100 >= all * 60)
+                                         //(or little the picture shows, and much of it in other colours)
+                                         || (allKnown * 100 < all * 25 && allUnseen * 100 >= all * 40));
         //little the picture shows, and much less coherent than the picture: garbage
         uint pairs, same, near;
         coherence(side ? 256 : -ext, side ? 256 + ext : 0, pairs, same, near);
         bool incoherent = pairs >= minimum && picPairs >= minimum && allKnown * 100 < all * 25
                        && same * 100 * picPairs <= (picSame * 100 - picPairs * 20) * pairs
                        && near * 100 * picPairs <= (picNear * 100 - picPairs * 20) * pairs;
-        if(unrelated || incoherent) mode = 2;
+        //a still screen (a menu, a game over screen) whose side areas show next to nothing the picture
+        //shows: another screen's text or pieces. (a level still being entered continues the picture
+        //with the same blocks, and its new scenery comes with scrolling)
+        bool still = !wsMoving[n] && all >= 16 && allKnown * 100 < all * 3;
+        if(unrelated || incoherent || still) mode = 2;
       }
       layer.foreignSide[side] = mode;
       if(side == 0) layer.judgedOld = all, layer.judgedKnown = allKnown;
@@ -210,10 +252,9 @@ auto PPU::wsMapWrite(uint address) -> void {
     memory::fill<uint32>(wsAge, 32768);
   }
   wsAge[address] = wsFrame;
-  IO::Background* layers[4] = {&io.bg1, &io.bg2, &io.bg3, &io.bg4};
   bool tagged = false;
   for(uint n : range(4)) {
-    auto& bg = *layers[n];
+    auto& bg = wsBg(n);
     auto& layer = wsLayer[n];
     if(bg.tileMode == TileMode::Mode7 || bg.tileMode == TileMode::Inactive) continue;
     uint words = 1024 << ((bg.screenSize & 1) + (bg.screenSize >> 1 & 1));
