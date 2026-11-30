@@ -36,7 +36,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //(but one the game scrolls sideways wraps around on screen by design, such as a sky or a sea in
       //bands moving at their own speeds, or rippling water: repeated it continues seamlessly. lines
       //left unscrolled, such as status bar text, stay as they are)
-      if(oneScreenWide && (self.hoffset & 255) && ppufast.wsMoving[source]) oneScreenWide = false;
+      if(oneScreenWide && (self.hoffset & 255) && ppufast.wsMoving(source)) oneScreenWide = false;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
       if (levelData) {}

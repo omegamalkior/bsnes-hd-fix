@@ -29,8 +29,8 @@ auto PPU::wsReset() -> void {
   for(uint n : range(4)) wsCutValid[n] = false, wsRestFrames[n] = 0, wsTurning[n] = false;
   wsShown = false, wsDarkFrom = 0, wsShownFrom = 0;
   wsMidValid = false;
-  for(uint n : range(4)) for(uint y : range(240)) wsLineMovedAt[n][y] = 0, wsLineH[n][y] = 0;
-  for(uint n : range(4)) wsMoving[n] = false;
+  for(uint n : range(4)) for(uint y : range(240)) wsLineScroll[n][y] = 0;
+  for(uint n : range(4)) wsScrolled[n] = false, wsScrollFrames[n] = 0;
 }
 
 //a batch of at least this many words written to one map in one frame loads a screen or a level
@@ -92,7 +92,7 @@ auto PPU::wsCutFrame() -> void {
         wsRestFrames[n] = 0;
       }
       if(cut) {
-        for(auto& at : wsLineMovedAt[n]) at = 0;  //(scrolling before a new screen says nothing about it)
+        wsScrollFrames[n] = 0;  //(scrolling before a new screen says nothing about it)
         auto& layer = wsLayer[n];
         if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) {
           layer = {};
@@ -233,7 +233,7 @@ auto PPU::wsJudgeFrame() -> void {
         //a still screen (a menu, a game over screen) whose side areas show next to nothing the picture
         //shows: another screen's text or pieces. (a level still being entered continues the picture
         //with the same blocks, and its new scenery comes with scrolling)
-        bool still = !wsMoving[n] && all >= 16 && allKnown * 100 < all * 3;
+        bool still = !wsMoving(n) && all >= 16 && allKnown * 100 < all * 3;
         if(unrelated || incoherent || still) mode = 2;
       }
       layer.foreignSide[side] = mode;

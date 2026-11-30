@@ -89,13 +89,13 @@ auto PPU::Line::flush() -> void {
     for(uint y = 0; y < Line::count; y++) {
       const auto& lio = ppu.lines[Line::start + y].io;
       if(lio.bgMode == 7) ppu.wsMode7Seen = true;
-      //(which lines of which layers the game is scrolling sideways, see renderBackground)
+      //(which layers the game is scrolling, see PPU::wsMoving)
       if(Line::start + y < 240) {
         const PPU::IO::Background* lb[4] = {&lio.bg1, &lio.bg2, &lio.bg3, &lio.bg4};
         for(uint n : range(4)) {
-          uint16 h = lb[n]->hoffset & 1023;
-          if(h != ppu.wsLineH[n][Line::start + y]) ppu.wsLineMovedAt[n][Line::start + y] = ppu.wsFrame;
-          ppu.wsLineH[n][Line::start + y] = h;
+          uint32 scroll = (lb[n]->hoffset & 1023) | (lb[n]->voffset & 1023) << 10;
+          if(scroll != ppu.wsLineScroll[n][Line::start + y]) ppu.wsScrolled[n] = true;
+          ppu.wsLineScroll[n][Line::start + y] = scroll;
         }
       }
       //(the scroll positions in the middle of the picture, below status bars, for wsJudgeFrame)

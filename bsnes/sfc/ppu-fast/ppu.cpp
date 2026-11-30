@@ -150,11 +150,11 @@ auto PPU::scanline() -> void {
       wsScrollPrev[n] = wsScrollCur[n];
       wsScrollCur[n] = wsBg(n).hoffset & 1023;
     }
-    wsCutFrame();
     for(uint n : range(4)) {
-      wsMoving[n] = false;
-      for(uint y = 0; y < 224 && !wsMoving[n]; y++) wsMoving[n] = wsLineMoving(n, y);
+      if(wsScrolled[n]) wsScrollFrames[n]++;
+      wsScrolled[n] = false;
     }
+    wsCutFrame();
     wsJudgeFrame();
   }
 

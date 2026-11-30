@@ -400,10 +400,12 @@ public:
   WsMapTag* wsTag = nullptr;  //one per VRAM word
   WsLayer wsLayer[4];
   uint16 wsScrollPrev[4] = {}, wsScrollCur[4] = {};  //each layer's scroll in the last two frames
-  uint16 wsLineH[4][240] = {};  //each layer's horizontal scroll on each line of the last frame
-  uint32 wsLineMovedAt[4][240] = {};  //the last frame each line of each layer was scrolled sideways
-  auto wsLineMoving(uint n, uint y) const -> bool { return y < 240 && wsLineMovedAt[n][y] && wsFrame - wsLineMovedAt[n][y] < 16; }
-  bool wsMoving[4] = {};  //some line of the layer is being scrolled sideways (in this screen)
+  uint32 wsLineScroll[4][240] = {};  //each layer's scroll on each line of the last frame
+  bool wsScrolled[4] = {};  //some line of the layer was scrolled in the last frame
+  uint32 wsScrollFrames[4] = {};  //frames the layer was scrolled in since its screen began
+  //the layer scrolls (follows a camera, or moves as a sky or water does): for a second or more in all
+  //since its screen began. it stays so until the next screen (a sky stays when the player stops)
+  auto wsMoving(uint n) const -> bool { return wsScrollFrames[n] >= 60; }
   bool wsSteady[4] = {};  //the layer has the same horizontal scroll on every line being rendered
   uint32 wsFrame = 1;
   auto wsReset() -> void;
