@@ -98,6 +98,25 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   bool lastCropped = false;
   int x = 0 - (hscroll & 7) - ws;
   int xlo = -ws, xhi = width + ws;
+  //A Link to the Past overworld: the side areas come from the game's area data (zelda.cpp)
+  const bool zeldaSides = ws > 0 && source <= Source::BG2 && ppufast.zelda.on[source] && !hires && !offsetPerTileMode
+                       && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.zelda.scrollX[source] & 1023)
+                       && (self.voffset & 1023) == (ppufast.zelda.scrollY[source] & 1023);
+  //(the other layers of the overworld then hold overlays: sky, fog or tree tops, made to repeat)
+  const bool zeldaOverlay = (ppufast.zelda.on[0] || ppufast.zelda.on[1]) && !zeldaSides;
+  if(ws > 0 && !hires && !offsetPerTileMode && !smwWide && !zeldaSides && !zeldaOverlay && ppufast.wsNoRepeatOn()
+  && ppufast.wsLayer[source].streams) {
+    //a line wider than the layer's map would show the same map columns twice. for a layer the game
+    //streams its level into (wsstale.cpp) the console holds nothing for the rest, so draw each column
+    //once, centred on the original picture, and leave the far edges empty instead of repeating the
+    //other side of the map. layers loaded once and only scrolled (skies, starfields, patterns) are
+    //made to repeat and keep doing so
+    int mapWidth = (int)hmask + 1;
+    if(width + 2 * ws > mapWidth) {
+      xlo = max(xlo, (width - mapWidth) / 2);
+      xhi = min(xhi, (width + mapWidth) / 2);
+    }
+  }
   if(!hires && !autoCrop && !self.mosaicEnable) {
     //skip the tiles that lie entirely in the masked part of the line
     xlo = max(xlo, clipL), xhi = min(xhi, clipR);
@@ -141,13 +160,19 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     hoffset &= hmask;
     voffset &= vmask;
 
-    if(wsCheck && (x + 8 <= 0 || x >= 256)
+    if(wsCheck && !zeldaSides && (x + 8 <= 0 || x >= 256)
     && wsStale(self, hoffset, voffset, x + (int)hscroll, (int)(y + vscroll), hmask, vmask)) {
       x += 8;  //only tiles wholly in the side areas: the original picture is never changed
       continue;
     }
 
-    uint tileNumber = smwWide ? smwWide[(voffset >> 3 & 31) * 128 + (hoffset >> 3 & 127)] : getTile(self, hoffset, voffset);
+    int zeldaWord = -2;
+    if(zeldaSides && (x + 8 <= 0 || x >= 256)) {
+      zeldaWord = ppufast.zeldaTile(source, x, (int)y);
+      if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the area: nothing there
+    }
+
+    uint tileNumber = zeldaWord >= 0 ? (uint)zeldaWord : smwWide ? smwWide[(voffset >> 3 & 31) * 128 + (hoffset >> 3 & 127)] : getTile(self, hoffset, voffset);
     uint mirrorY = tileNumber & 0x8000 ? 7 : 0;
     uint mirrorX = tileNumber & 0x4000 ? 7 : 0;
     uint8 tilePriority = self.priority[bool(tileNumber & 0x2000)];

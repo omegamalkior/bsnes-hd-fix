@@ -28,6 +28,7 @@ struct PPU : PPUcounter {
   alwaysinline auto winXad(uint x, bool bel) const -> uint;
   alwaysinline auto winXadHd(uint x, bool bel) const -> uint;
   alwaysinline auto strwin() const -> bool;
+  alwaysinline auto wsNoRepeatOn() const -> bool;
   alwaysinline auto wsStaleOn() const -> bool;
   alwaysinline auto vramExt(uint addr) const -> uint;
   alwaysinline auto bgGrad() const -> uint;
@@ -338,6 +339,17 @@ public:
     bool wideBg2 = false;  //BG2 holds room data this frame (rather than a repeating backdrop)
   } smw;
   auto smwPower() -> void;
+
+  //zelda.cpp: the overworld of A Link to the Past drawn into the side areas from the game's area data
+  struct Zelda {
+    bool cart = false;   //A Link to the Past (or a hack of it) is loaded
+    bool on[2] = {};     //BG1, BG2: the side areas are drawn from the area data this frame
+    int scrollX[2] = {}, scrollY[2] = {};
+    int left = 0, top = 0, width = 0, height = 0;  //the area, in world pixels
+  } zelda;
+  auto zeldaPower() -> void;
+  auto zeldaFrame() -> void;
+  auto zeldaTile(uint n, int x, int y) const -> int;
   auto smwFrame() -> void;
   auto smwSpriteFinalize() -> void;
   auto smwSpriteLatch() -> void;

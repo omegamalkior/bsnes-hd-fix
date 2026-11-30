@@ -654,6 +654,12 @@ static bool update_variables() // returns whether video dimensions have changed 
 			emulator->configure("Hacks/PPU/Mode7/Strwin", false);
 	}
 
+	var.key = "bsnes_mode7_wsNoRepeat";
+	var.value = NULL;
+
+	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
+		emulator->configure("Hacks/PPU/Mode7/WsNoRepeat", strcmp(var.value, "ON") == 0);
+
 	var.key = "bsnes_mode7_wsStale";
 	var.value = NULL;
 
@@ -899,9 +905,9 @@ void retro_get_system_info(retro_system_info *info)
 	info->library_name     = Emulator::Name;
 	// shown by the frontend; the suffix identifies the Super Metroid widescreen build
 #ifdef SMW_PGO
-	info->library_version  = "10.7.2 pgo";  //built with tools/smwide-bench/pgo-build.sh
+	info->library_version  = "10.7.3 pgo";  //built with tools/smwide-bench/pgo-build.sh
 #else
-	info->library_version  = "10.7.2";
+	info->library_version  = "10.7.3";
 #endif
 	info->need_fullpath    = true;
 	info->valid_extensions = "smc|sfc|gb|gbc|bs";
@@ -1153,12 +1159,16 @@ unsigned retro_get_region()
 // Currently, there is no safe/sensible way to use the memory interface without severe hackery.
 // Rely on higan to load and save SRAM until there is really compelling reason not to.
 extern "C" uint8_t* bsnes_hd_wram();
+extern "C" uint16_t* bsnes_hd_vram();
+extern "C" uint16_t* bsnes_hd_bgregs();
 extern "C" unsigned* bsnes_hd_smw_stats();
 
 void *retro_get_memory_data(unsigned id)
 {
 	if (id == RETRO_MEMORY_SYSTEM_RAM) return bsnes_hd_wram();
-	if (id == 0x534d57) return bsnes_hd_smw_stats();  // Super Metroid widescreen self-check counters
+	if (id == 0x534d57) return bsnes_hd_smw_stats();
+	if (id == 0x565241) return bsnes_hd_vram();    // debug: VRAM
+	if (id == 0x424752) return bsnes_hd_bgregs();  // debug: background registers  // Super Metroid widescreen self-check counters
 	return nullptr;
 }
 

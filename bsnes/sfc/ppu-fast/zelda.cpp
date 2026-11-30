@@ -1,0 +1,97 @@
+//built-in widescreen support for The Legend of Zelda: A Link to the Past (and hacks of it) on the
+//overworld. nothing here changes the game program.
+//
+//the overworld background maps in video memory are only 512 pixels wide, and the game keeps only the
+//part around the original 256 pixel picture up to date: further out they hold scenery left over from
+//earlier camera positions. the game itself holds the layout of the whole area it is in, as a grid of
+//16x16 blocks in work RAM ($7E2000 for BG2, $7E4000 for BG1, 64 blocks per row), and the ROM holds
+//what 8x8 tiles each block is made of ($0F8000, four tilemap words per block). the side areas are
+//drawn from those instead of from video memory; parts beyond the edges of the area are left empty.
+//
+//this is only done while it provably matches: every frame, the original picture is rebuilt from the
+//same data and compared with what is in video memory. if they differ (another game, a hack that
+//moved the tables, dungeons, transitions between areas), the side areas are drawn as usual.
+
+auto PPU::zeldaPower() -> void {
+  zelda = {};
+  auto& rom = cartridge.rom;
+  if(rom.size() < 0x80000) return;
+  //LoROM header title
+  const char* title = "THE LEGEND OF ZELDA";
+  zelda.cart = !memcmp(rom.data() + 0x7fc0, title, strlen(title));
+}
+
+auto PPU::zeldaFrame() -> void {
+  zelda.on[0] = zelda.on[1] = false;
+  if(!zelda.cart) return;
+  if(!smw.cart) for(uint y : range(240)) smw.maskL[y] = -4096, smw.maskR[y] = 4096;
+  if(wsExt <= 0) return;
+  auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
+  if(cpu.wram[0x10] != 0x09 || cpu.wram[0x11] != 0x00) return;  //overworld, nothing in progress
+  if(io.bgMode != 1) return;
+
+  //the area: the camera limits are its edges (the picture is 256x224)
+  int top = r16(0x0600), bottom = r16(0x0602), left = r16(0x0604), right = r16(0x0606);
+  if(right < left || bottom < top) return;
+  int areaW = right - left + 256 > 512 ? 1024 : 512;
+  int areaH = bottom - top + 224 > 512 ? 1024 : 512;
+  if(left & 511 || top & 511) return;
+
+  const uint8_t* rom = cartridge.rom.data();
+  auto blockTile = [&](uint wramBase, int wx, int wy) -> int {
+    int rx = wx - left, ry = wy - top;
+    if(rx < 0 || ry < 0 || rx >= areaW || ry >= areaH) return -1;
+    uint block = r16(wramBase + ((ry >> 4) * 64 + (rx >> 4)) * 2);
+    uint a = 0x78000 + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
+    if(a + 1 >= cartridge.rom.size()) return -1;
+    return rom[a] | rom[a + 1] << 8;
+  };
+
+  IO::Background* layers[2] = {&io.bg1, &io.bg2};
+  const uint wramBase[2] = {0x4000, 0x2000};
+  for(uint n : range(2)) {
+    auto& bg = *layers[n];
+    if(bg.tileMode == TileMode::Inactive || bg.tileSize || bg.screenSize != 3) continue;
+    //the game writes the whole world position to the scroll registers (its own copy in work RAM may
+    //already be the next frame's)
+    int sx = bg.hoffset, sy = bg.voffset;
+    if(sx + 256 <= left || sx >= left + areaW || sy + 224 <= top || sy >= top + areaH) continue;
+    //rebuild the original picture from the area data and compare it with video memory
+    uint checked = 0, wrong = 0;
+    for(int ty = 0; ty < 224; ty += 8) {
+      for(int tx = 0; tx < 256; tx += 8) {
+        int wx = sx + tx, wy = sy + ty;
+        int expect = blockTile(wramBase[n], wx, wy);
+        if(expect < 0) continue;
+        uint mx = (wx >> 3) & 63, my = (wy >> 3) & 63;
+        uint address = bg.screenAddress + (mx & 32 ? 1024 : 0) + (my & 32 ? 2048 : 0) + (my & 31) * 32 + (mx & 31);
+        checked++;
+        if(vram[address & 0x7fff] != (uint16)expect) wrong++;
+      }
+    }
+    //(a few may differ for a frame while the game changes the area, e.g. a bush being cut)
+    if(checked < 512 || wrong * 64 > checked) continue;
+    zelda.on[n] = true;
+    zelda.scrollX[n] = sx, zelda.scrollY[n] = sy;
+  }
+  zelda.left = left, zelda.top = top, zelda.width = areaW, zelda.height = areaH;
+  //beyond the left and right edges of the area there is nothing: black, like outside the picture
+  //(the main layer, BG2, sets where the area is on screen)
+  if(zelda.on[1] && !smw.cart) {
+    int l = left - zelda.scrollX[1], r = left + areaW - zelda.scrollX[1];
+    for(uint y : range(240)) smw.maskL[y] = l, smw.maskR[y] = r;
+  }
+}
+
+//the tilemap word for a tile in the side areas: -1 = nothing there (beyond the edges of the area)
+auto PPU::zeldaTile(uint n, int x, int y) const -> int {
+  int wx = zelda.scrollX[n] + x, wy = zelda.scrollY[n] + y;
+  int rx = wx - zelda.left, ry = wy - zelda.top;
+  if(rx < 0 || ry < 0 || rx >= zelda.width || ry >= zelda.height) return -1;
+  const uint wramBase = n == 0 ? 0x4000 : 0x2000;
+  uint a = wramBase + ((ry >> 4) * 64 + (rx >> 4)) * 2;
+  uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
+  uint r = 0x78000 + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
+  if(r + 1 >= cartridge.rom.size()) return -1;
+  return cartridge.rom.data()[r] | cartridge.rom.data()[r + 1] << 8;
+}

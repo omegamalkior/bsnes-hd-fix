@@ -344,3 +344,15 @@ auto Interface::setRunAhead(bool runAhead) -> void {
 }
 
 extern "C" uint8_t* bsnes_hd_wram() { return SuperFamicom::cpu.wram; }
+//debug (headless tests): VRAM and the background registers of the fast PPU
+extern "C" uint16_t* bsnes_hd_vram() { return (uint16_t*)SuperFamicom::ppufast.vram; }
+extern "C" uint16_t* bsnes_hd_bgregs() {
+  static uint16_t r[4 * 6];
+  auto& io = SuperFamicom::ppufast.io;
+  SuperFamicom::PPUfast::IO::Background* b[4] = {&io.bg1, &io.bg2, &io.bg3, &io.bg4};
+  for(int i = 0; i < 4; i++) {
+    r[i*6+0] = b[i]->screenAddress; r[i*6+1] = b[i]->screenSize; r[i*6+2] = b[i]->tiledataAddress;
+    r[i*6+3] = b[i]->hoffset; r[i*6+4] = b[i]->voffset; r[i*6+5] = b[i]->tileSize | io.bgMode << 4;
+  }
+  return r;
+}

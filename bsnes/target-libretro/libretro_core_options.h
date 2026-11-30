@@ -834,6 +834,16 @@ struct retro_core_option_definition option_defs_us[] = {
       "OFF"
    },
    {
+      "bsnes_mode7_wsNoRepeat",
+      "Widescreen - Don't Repeat Map Edges",
+      "Experimental. A background map is often only 512 pixels wide, and at 32:9 the picture is wider than that, so a level the game scrolls through wraps around and shows its other side again at the far edges. This leaves those parts black instead. Layers the game only scrolls (most skies and patterns) keep repeating, but some skies are rewritten as they scroll and get cut too (F-Zero). A Link to the Past does not need this: its overworld is drawn from the game's own data.",
+      {
+         { "OFF", "disabled" },
+         { "ON",  "enabled"  },
+      },
+      "OFF"
+   },
+   {
       "bsnes_mode7_wsStale",
       "Widescreen - Hide Stale Scenery",
       "Experimental. Many 2D games stream their level into the background a column at a time, so with WideScreen Mode set to all the side areas can show leftover scenery from earlier screens. This leaves streamed scenery that belongs to a different part of the level out of the side areas. Helps for example Donkey Kong Country 2 and Super Double Dragon, but can cut holes into real scenery in other games (Teenage Mutant Ninja Turtles IV).",
