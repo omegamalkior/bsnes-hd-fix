@@ -20,6 +20,7 @@ auto PPU::mmxPower() -> void {
   mmx = {};
   //(X2 and X3 have the Cx4 chip, whose board holds the program ROM)
   auto& rom = cartridge.rom.size() ? cartridge.rom : hitachidsp.rom;
+  if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DIDDY'S KONG QUEST", 18)) mmx.dkc = true;
   if(rom.size() < 0xc8000) return;
   const char* title = "MEGAMAN X";
   mmx.cart = !memcmp(rom.data() + 0x7fc0, title, strlen(title));
@@ -31,7 +32,28 @@ static const uint mmxLayout[2] = {0xe800, 0xec00};
 //the tilemap word at stage position (wx, wy) of layer n, with its screens at work RAM address
 //`screens`; -1 = outside the stage
 //dir: the side area being drawn (-1 left, +1 right; 0 for the original picture)
+//Donkey Kong Country 2: the whole level is in work RAM. its layout is a list of columns 32 pixels wide
+//and 16 blocks tall (one word per 32x32 pixel block: block number, bit 14 mirrored sideways, bit 15
+//upside down) from $7E:FF00, and the blocks are 4x4 tilemap words each from $7F:1BE0. the game only
+//writes the part of the level around the picture into its background map, so a ship's deck stopped at
+//the edges of the original picture
+static const uint dkcLayout = 0xff00, dkcBlocks = 0x11be0;
+auto PPU::dkcWord(int wx, int wy) const -> int {
+  if(wx < 0 || wy < 0 || wy >= 16 * 32) return -1;
+  uint a = dkcLayout + (wx >> 5) * 0x20 + (wy >> 5) * 2;
+  if(a + 1 >= 0x20000) return -1;
+  uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
+  uint tx = (wx >> 3) & 3, ty = (wy >> 3) & 3;
+  if(block & 0x4000) tx = 3 - tx;
+  if(block & 0x8000) ty = 3 - ty;
+  uint t = dkcBlocks + (block & 0x3ff) * 32 + ty * 8 + tx * 2;
+  if(t + 1 >= 0x20000) return -1;
+  uint word = cpu.wram[t] | cpu.wram[t + 1] << 8;
+  return word ^ (block & 0xc000);
+}
+
 auto PPU::mmxWord(uint n, uint screens, int wx, int wy, int dir) const -> int {
+  if(mmx.dkc) return n == 0 ? dkcWord(wx, wy) : -1;
   //(continue the edge block column or row outwards)
   if(wx < 0) wx = (wx & 15);
   if(wy < 0) wy = (wy & 15);
@@ -84,6 +106,16 @@ auto PPU::mmxCheck(uint n, uint screens, uint step, uint& checked, uint& wrong, 
 
 auto PPU::mmxFrame() -> void {
   mmx.on[0] = mmx.on[1] = false;
+  if(mmx.dkc) {
+    //(only the main layer, BG1, holds the level; checked against the picture every frame)
+    if(wsExt <= 0 || io.bgMode != 1 || io.bg1.tileMode == TileMode::Inactive || io.bg1.tileSize) return;
+    uint checked, wrong, varied;
+    mmxCheck(0, 0, 1, checked, wrong, varied);
+    if(checked < 512 || wrong * 64 > checked || varied < 64) return;
+    mmx.on[0] = true;
+    mmx.scrollX[0] = io.bg1.hoffset, mmx.scrollY[0] = io.bg1.voffset;
+    return;
+  }
   if(!mmx.cart || wsExt <= 0) return;
   if(io.bgMode != 1) return;
   for(uint n : range(2)) {

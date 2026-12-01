@@ -363,7 +363,9 @@ public:
     int scrollX[2] = {}, scrollY[2] = {};
     const uint8_t* rom = nullptr;
     uint romSize = 0;
+    bool dkc = false;     //Donkey Kong Country 2 is loaded (drawn the same way from its level layout)
   } mmx;
+  auto dkcWord(int wx, int wy) const -> int;
   auto mmxPower() -> void;
   auto mmxFrame() -> void;
   auto mmxWord(uint n, uint screens, int wx, int wy, int dir) const -> int;
