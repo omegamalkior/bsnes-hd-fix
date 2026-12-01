@@ -413,7 +413,7 @@ public:
   auto wsCutFrame() -> void;
   auto wsJudgeFrame() -> void;
   auto wsBg(uint n) -> IO::Background&;
-  bool wsMode7Seen = false;  //the frame being drawn has Mode 7 lines
+  uint wsMode7Seen = 0;  //how many Mode 7 lines the frame being drawn has
   uint16 wsMidH[4] = {}, wsMidV[4] = {};  //each layer's scroll in the middle of the last frame
   IO::Background wsMidBg[4];  //each layer as the middle of the last frame was drawn with it (games
                               //change maps and scroll for status bars after line 0)

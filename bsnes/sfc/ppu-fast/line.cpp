@@ -88,7 +88,7 @@ auto PPU::Line::flush() -> void {
     }
     for(uint y = 0; y < Line::count; y++) {
       const auto& lio = ppu.lines[Line::start + y].io;
-      if(lio.bgMode == 7) ppu.wsMode7Seen = true;
+      if(lio.bgMode == 7) ppu.wsMode7Seen++;
       //(which layers the game is scrolling, see PPU::wsMoving)
       if(Line::start + y < 240) {
         const PPU::IO::Background* lb[4] = {&lio.bg1, &lio.bg2, &lio.bg3, &lio.bg4};

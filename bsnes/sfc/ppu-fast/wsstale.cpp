@@ -116,8 +116,9 @@ auto PPU::wsCutFrame() -> void {
 //also inside the picture keeps them: they continue what is on screen
 //(games with Mode 7 scenes keep panoramas above the horizon, rebuilt as the view turns: never judged)
 auto PPU::wsJudgeFrame() -> void {
-  bool mode7 = wsMode7Seen;
-  wsMode7Seen = false;
+  //(a Mode 7 scene, not a few Mode 7 lines used as a bar or a border)
+  bool mode7 = wsMode7Seen >= 32;
+  wsMode7Seen = 0;
   for(uint n : range(4)) {
     auto& layer = wsLayer[n];
     layer.foreign = false;
