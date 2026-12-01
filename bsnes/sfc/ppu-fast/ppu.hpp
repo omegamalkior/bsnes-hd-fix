@@ -426,6 +426,7 @@ public:
   int wsFrameWord[4] = {-1, -1, -1, -1};  //the tile a Super FX game frames its 3D view with, per layer
   bool wsObjectOn[4] = {};  //the layer holds one object in half of a two screen wide map (see wsFrameTiles)
   int wsObjectX[4] = {};    //...where that half stands in the picture
+  uint16 wsObjectMap[4] = {}, wsObjectH[4] = {};  //...the map and scroll it was judged at
   uint wsMode7Seen = 0;  //how many Mode 7 lines the frame being drawn has
   uint16 wsMidH[4] = {}, wsMidV[4] = {};  //each layer's scroll in the middle of the last frame
   IO::Background wsMidBg[4];  //each layer as the middle of the last frame was drawn with it (games

@@ -280,6 +280,8 @@ auto PPU::wsFrameTiles() -> void {
     wsObjectOn[n] = false;
     auto& bg = wsBg(n);
     if(!wsExt || bg.tileMode > TileMode::BPP8 || bg.tileSize || (bg.screenSize & 1) == 0) continue;
+    //(a layer the game streams its level into holds only the part around the picture: not an object)
+    if(wsLayer[n].streams) continue;
     uint filled[2] = {};
     uint rows = (224 + (bg.voffset & 7) + 7) >> 3;  //(the map rows the picture shows)
     for(uint ty : range(rows)) {
@@ -290,13 +292,18 @@ auto PPU::wsFrameTiles() -> void {
       }
     }
     if((filled[0] == 0) == (filled[1] == 0)) continue;
+    //(the empty half shows tile 0: only empty if tile 0 is blank, some games fill a wall with it)
+    uint bpp = 2 << bg.tileMode;
+    bool blank = true;
+    for(uint i : range(4 * bpp)) if(vram[(bg.tiledataAddress + i) & 0x7fff]) blank = false;
+    if(!blank) continue;
     int object = filled[0] ? 0 : 256;                 //where the object half is in the map
     int h = bg.hoffset & 511;
     int start = ((object - h) % 512 + 512) % 512;     //one copy, in 0..511
     //(the copy joined to the picture: the one overlapping it. copies are 512 pixels apart, so one of
     //them always overlaps the 256 pixel picture, unless both just touch its edges)
     if(start > 256) start -= 512;
-    wsObjectOn[n] = true, wsObjectX[n] = start;
+    wsObjectOn[n] = true, wsObjectX[n] = start, wsObjectMap[n] = bg.screenAddress, wsObjectH[n] = bg.hoffset;
   }
 
   for(auto& w : wsFrameWord) w = -1;

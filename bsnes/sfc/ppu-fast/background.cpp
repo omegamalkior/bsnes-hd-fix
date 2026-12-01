@@ -162,6 +162,8 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     int width = hmask + 1, r = ((x % width) + width) % width;
     return r >= 256 && r < 256 + (width - 256) / 2;
   };
+  //(layers drawn from the game's own level data this frame, see zelda.cpp and mmxwide.cpp)
+  const bool levelLayer = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
   const bool wsOldCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide && !zeldaSides && !mmxSides
                        && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].foreign;
   //offset per tile (Mode 2): games tilt or bend a layer by giving each column of the picture its own
@@ -247,7 +249,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
     //(never written map memory, see wsJudgeFrame. where another layer's map was never written at all,
     //its room or level has ended, and this layer is left out as well)
-    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn() && !zeldaSides && !mmxSides) {
+    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn() && !levelLayer) {
       bool outside = false;
       for(uint n = 0; n < 4 && !outside; n++) {
         const auto& layer = ppufast.wsLayer[n];
@@ -275,7 +277,8 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
 
     //(only one copy of a single object on a two screen wide layer, see wsFrameTiles)
-    if(ws > 0 && (x + 8 <= 0 || x >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode
+    if(ws > 0 && (x + 8 <= 0 || x >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode && !levelLayer
+    && self.screenAddress == ppufast.wsObjectMap[source] && self.hoffset == ppufast.wsObjectH[source]
     && (x + 8 <= ppufast.wsObjectX[source] || x >= ppufast.wsObjectX[source] + 256)) {
       x += 8;
       continue;
