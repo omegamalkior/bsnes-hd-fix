@@ -27,6 +27,8 @@ auto PPU::zeldaFrame() -> void {
   if(!smw.cart) for(uint y : range(240)) smw.maskL[y] = -4096, smw.maskR[y] = 4096;
   if(wsExt <= 0) return;
   auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
+  if(cpu.wram[0x10] == 0x07) return zeldaIndoors();
+  zelda.room = -1;
   if(cpu.wram[0x10] != 0x09 || cpu.wram[0x11] != 0x00) return;  //overworld, nothing in progress
   if(io.bgMode != 1) return;
 
@@ -81,6 +83,26 @@ auto PPU::zeldaFrame() -> void {
     int l = left - zelda.scrollX[1], r = left + areaW - zelda.scrollX[1];
     for(uint y : range(240)) smw.maskL[y] = l, smw.maskR[y] = r;
   }
+}
+
+//indoors (houses, caves, dungeons) the background maps are 512x512 pixels and hold the whole room
+//(a 512x512 area of the dungeon, in quadrants of 256x256), so beyond the room the side areas only
+//repeat it. a room that is one quadrant wide ($A6 = 0) is shown with the camera locked sideways, and
+//the map's other quadrant holds a copy of its layout that is never on screen. the side areas are left
+//black beyond the room: for a one quadrant wide room, beyond the picture itself
+auto PPU::zeldaIndoors() -> void {
+  auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
+  if(io.bgMode != 1 || io.bg2.screenSize != 3 || io.bg2.tileSize) { zelda.room = -1; return; }
+  int sx = io.bg2.hoffset;
+  int room = r16(0xa0);
+  if(room != zelda.room) zelda.room = room, zelda.roomScrollX = sx, zelda.roomMoved = false;
+  if(sx != zelda.roomScrollX) zelda.roomMoved = true;
+  if(cpu.wram[0x11] != 0x00) return;  //(moving between rooms, opening a door: as usual)
+  bool half = cpu.wram[0xa6] == 0 && !zelda.roomMoved && !(sx & 255);
+  int left = half ? sx : sx & ~511, right = left + (half ? 256 : 512);
+  if(!half && sx + 256 > right) return;  //(the camera is not inside one room)
+  if(smw.cart) return;
+  for(uint y : range(240)) smw.maskL[y] = left - sx, smw.maskR[y] = right - sx;
 }
 
 //the tilemap word for a tile in the side areas: -1 = nothing there (beyond the edges of the area)

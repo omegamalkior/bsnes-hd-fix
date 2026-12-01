@@ -347,8 +347,11 @@ public:
     bool on[2] = {};     //BG1, BG2: the side areas are drawn from the area data this frame
     int scrollX[2] = {}, scrollY[2] = {};
     int left = 0, top = 0, width = 0, height = 0;  //the area, in world pixels
+    int room = -1, roomScrollX = 0;  //indoors: the room, and where its camera started
+    bool roomMoved = false;          //...the camera has moved sideways in it
   } zelda;
   auto zeldaPower() -> void;
+  auto zeldaIndoors() -> void;
 
   //mmxwide.cpp: Mega Man X2/X3 stages drawn into the side areas from the game's stage data
   struct MmxWide {
