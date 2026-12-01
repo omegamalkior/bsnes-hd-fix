@@ -21,6 +21,7 @@ auto PPU::mmxPower() -> void {
   //(X2 and X3 have the Cx4 chip, whose board holds the program ROM)
   auto& rom = cartridge.rom.size() ? cartridge.rom : hitachidsp.rom;
   if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DIDDY'S KONG QUEST", 18)) mmx.dkc = true;
+  if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DONKEY KONG COUNTRY  ", 21)) mmx.dkc = mmx.dkc1 = true;
   if(rom.size() < 0xc8000) return;
   const char* title = "MEGAMAN X";
   mmx.cart = !memcmp(rom.data() + 0x7fc0, title, strlen(title));
@@ -38,9 +39,31 @@ static const uint mmxLayout[2] = {0xe800, 0xec00};
 //it the blocks, 4x4 tilemap words each (where they start differs with the length of the level, so it is
 //searched for, see mmxFrame). the game only writes the part of the level around the picture into its
 //background map, so a ship's deck stopped at the edges of the original picture
+//Donkey Kong Country: the same, but the layout and the blocks stay in the ROM. the level's layout is at
+//the long pointer at $7E:00D3, its blocks in the same bank at the pointer at $7E:1B11 (right after it)
 static const uint dkcLayout = 0xff00;
 auto PPU::dkcWord(int wx, int wy) const -> int {
   if(wx < 0 || wy < 0 || wy >= 16 * 32) return -1;
+  if(mmx.dkc1) {
+    if(!mmx.rom) return -1;
+    uint bank = (cpu.wram[0xd5] & 0x3f) << 16;
+    uint layout = bank | cpu.wram[0xd3] | cpu.wram[0xd4] << 8;
+    uint blocks = bank | cpu.wram[0x1b11] | cpu.wram[0x1b12] << 8;
+    if(blocks <= layout) return -1;
+    uint a = layout + (wx >> 5) * 0x20 + (wy >> 5) * 2;
+    if(a + 1 >= blocks || blocks + 0x20 * 0x400 > mmx.romSize) return -1;  //(past the level's end)
+    uint block = mmx.rom[a] | mmx.rom[a + 1] << 8;
+    if(!block) {  //(columns all of block 0 lie beyond the level: nothing there)
+      uint column = layout + (wx >> 5) * 0x20, any = 0;
+      for(uint k : range(32)) any |= mmx.rom[column + k];
+      if(!any) return -1;
+    }
+    uint tx = (wx >> 3) & 3, ty = (wy >> 3) & 3;
+    if(block & 0x4000) tx = 3 - tx;
+    if(block & 0x8000) ty = 3 - ty;
+    uint t = blocks + (block & 0x3ff) * 32 + ty * 8 + tx * 2;
+    return (mmx.rom[t] | mmx.rom[t + 1] << 8) ^ (block & 0xc000);
+  }
   uint a = dkcLayout + (wx >> 5) * 0x20 + (wy >> 5) * 2;
   if(a < 0x10000 || a + 1 >= mmx.dkcTable) return -1;  //(before the level, or past its end)
   uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
@@ -121,7 +144,7 @@ auto PPU::mmxFrame() -> void {
     //line is checked again on its own when drawn, see background.cpp)
     auto good = [&] { return checked >= 512 && wrong * 14 <= checked && varied >= 64; };
     mmxCheck(0, 0, 1, checked, wrong, varied);
-    if(!good()) {
+    if(!good() && !mmx.dkc1) {
       //another level: the blocks start right after its layout. search (not every frame)
       if(mmx.retry[0]) { mmx.retry[0]--; return; }
       uint table = mmx.dkcTable;
@@ -135,6 +158,7 @@ auto PPU::mmxFrame() -> void {
       if(found) mmx.dkcTable -= 0x20;
       else { mmx.dkcTable = table; mmx.retry[0] = 30; return; }
     }
+    if(!good()) return;
     mmx.on[0] = true;
     mmx.scrollX[0] = io.bg1.hoffset, mmx.scrollY[0] = io.bg1.voffset;
     return;
