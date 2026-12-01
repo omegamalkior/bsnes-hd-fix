@@ -39,7 +39,19 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //(only a layer that itself shows at the edges of the picture, as a sky does, and there only on lines
       //where nothing covers it at the edges but sprites or layers that are widened too: under a still
       //panel it would bring out what the panel covers, and a figure drawn on a layer would be repeated)
-      if(oneScreenWide && (self.hoffset & 255) && ppufast.wsMoving(source) && ppufast.wsEdgeLines[source] >= 16
+      //(a line of rippling water whose shift happens to be a whole screen is still part of the water: it
+      //counts as scrolled when scrolled lines lie close both above and below it, unlike a status bar's band)
+      bool lineScrolled = self.hoffset & 255;
+      if(!lineScrolled && this->y < 240) {
+        bool above = false, below = false;
+        for(int d = 1; d <= 3; d++) {
+          int u = (int)this->y - d, v = (int)this->y + d;
+          if(u >= 0 && (ppufast.wsLineScroll[source][u] & 255)) above = true;
+          if(v < 240 && (ppufast.wsLineScroll[source][v] & 255)) below = true;
+        }
+        lineScrolled = above && below;
+      }
+      if(oneScreenWide && lineScrolled && ppufast.wsMoving(source) && ppufast.wsEdgeLines[source] >= 16
       && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
         oneScreenWide = false;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
