@@ -283,45 +283,10 @@ auto PPU::Line::render(bool fieldID) -> void {
 
   //what shows at the edges of the picture (for widening scrolling one-screen layers, see renderBackground)
   if(this->y < 240) {
-    //(pixels are kept one per picture pixel (times the scale for HD lines), side areas included; not
-    //known for hires lines drawn without HD, which are left as before)
-    bool scaled = ppu.hd() || ppu.ss() || !ppu.hires();
-    int unit = ppu.hd() || ppu.ss() ? (int)rscale : 1;
-    int wss = scaled ? ppu.widescreen() * unit : 0;
-    int edges[2] = {wss, 255 * unit + wss};
-    //(a layer covering an edge continues it only if it draws into the side area right beside it: one
-    //whose side tiles are all left out, see wsstale.cpp, leaves the side area empty there)
-    //(most of a strip beside the edge: a few pixels, such as ropes, do not continue a deck)
-    bool beside[4] = {};
-    if(scaled && wss > 0) {
-      int span = min(wss, 16 * unit);
-      uint drawn[4] = {};
-      for(int k = 1; k <= span; k++) {
-        for(int e : {edges[0] - k, edges[1] + k}) {
-          uint s = above[e].source == Source::COL ? below[e].source : above[e].source;
-          if(s <= Source::BG4) drawn[s]++;
-        }
-      }
-      for(uint n : range(4)) beside[n] = drawn[n] >= (uint)span;  //(half of both strips together)
-    }
-    //(per side: what mostly shows in a strip just inside each edge of the picture)
-    uint8 sides[4] = {};
-    if(scaled) {
-      int strip = 24 * unit;
-      for(uint side : range(2)) {
-        uint count[4] = {};
-        for(int k = 0; k < strip; k++) {
-          int e = side ? edges[1] - k : edges[0] + k;
-          uint s = above[e].source == Source::COL ? below[e].source : above[e].source;
-          for(uint n : range(4)) {
-            if(s == n || s == Source::OBJ1 || s == Source::OBJ2 || (s <= Source::BG4 && s != n && wsWide[s] && beside[s])) count[n]++;
-          }
-        }
-        for(uint n : range(4)) if(count[n] * 3 >= (uint)strip * 2) sides[n] |= 1 << side;
-      }
-    }
+    bool scaled = ppu.hd() || ppu.ss();
+    int wss = scaled ? ppu.widescreen() * rscale : 0;
+    int edges[2] = {wss, (scaled ? 255 * (int)rscale : 255) + wss};
     for(uint n : range(4)) {
-      ppufast.wsEdgeSides[n][this->y] = scaled ? sides[n] : 3;
       bool shown = !scaled, self = !scaled;
       for(int e : edges) {
         const Pixel& a = above[e];
@@ -329,7 +294,7 @@ auto PPU::Line::render(bool fieldID) -> void {
         uint s = a.source == Source::COL ? b.source : a.source;
         if(s == n) self = true;
         if(s == n || s == Source::OBJ1 || s == Source::OBJ2) shown = true;
-        else if(s <= Source::BG4 && wsWide[s] && beside[s]) shown = true;
+        else if(s <= Source::BG4 && wsWide[s]) shown = true;
       }
       ppufast.wsEdgeShown[n][this->y] = shown;
       ppufast.wsEdgeSelf[n][this->y] = self;

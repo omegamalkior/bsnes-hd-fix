@@ -19,7 +19,6 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     return;
   }
   bool autoCrop = false;
-  uint8 edgeSides = 3;  //which side areas this line may draw into (see the one-screen rule below)
   int ws = (int)ppufast.widescreen();
   if(ws > 0) {
     if(ppufast.wsOverride()) {
@@ -41,8 +40,8 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //where nothing covers it at the edges but sprites or layers that are widened too: under a still
       //panel it would bring out what the panel covers, and a figure drawn on a layer would be repeated)
       if(oneScreenWide && (self.hoffset & 255) && ppufast.wsMoving(source) && ppufast.wsEdgeLines[source] >= 16
-      && this->y < 240 && ppufast.wsEdgeSides[source][this->y])
-        oneScreenWide = false, edgeSides = ppufast.wsEdgeSides[source][this->y];
+      && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
+        oneScreenWide = false;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
       if (levelData) {}
@@ -281,12 +280,6 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     if(ws > 0 && (x + 8 <= 0 || x >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode && !levelLayer
     && self.screenAddress == ppufast.wsObjectMap[source] && self.hoffset == ppufast.wsObjectH[source]
     && (x + 8 <= ppufast.wsObjectX[source] || x >= ppufast.wsObjectX[source] + 256)) {
-      x += 8;
-      continue;
-    }
-
-    //(a one-screen layer widened only on the side where it shows at the edge of the picture)
-    if(edgeSides != 3 && ((x + 8 <= 0 && !(edgeSides & 1)) || (x >= 256 && !(edgeSides & 2)))) {
       x += 8;
       continue;
     }

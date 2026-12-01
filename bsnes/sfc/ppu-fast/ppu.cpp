@@ -155,17 +155,6 @@ auto PPU::scanline() -> void {
       wsScrolled[n] = false;
       wsEdgeLines[n] = 0;
       for(uint y : range(240)) wsEdgeLines[n] += wsEdgeSelf[n][y];
-      //(a few lines covered at the edge, by ropes or a pole, do not end a sky: gaps of up to 24 lines
-      //between lines where the layer shows are closed, per side)
-      for(uint side : range(2)) {
-        uint8 bit = 1 << side;
-        int last = -1;
-        for(int y = 0; y < 240; y++) {
-          if(!(wsEdgeSides[n][y] & bit)) continue;
-          if(last >= 0 && y - last > 1 && y - last <= 25) for(int k = last + 1; k < y; k++) wsEdgeSides[n][k] |= bit;
-          last = y;
-        }
-      }
     }
     wsCutFrame();
     wsJudgeFrame();
