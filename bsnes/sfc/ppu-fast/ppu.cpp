@@ -245,7 +245,7 @@ auto PPU::power(bool reset) -> void {
   smwPower();
   zeldaPower();
   mmxPower();
-  wsReset();
+  if(!wsLoading) wsReset();
 }
 
 }

@@ -414,6 +414,9 @@ public:
   auto wsJudgeFrame() -> void;
   auto wsBg(uint n) -> IO::Background&;
   auto wsFrameTiles() -> void;
+  bool wsLoading = false;  //a state is being loaded (see serialization.cpp)
+  uint16* wsVramBefore = nullptr;  //video memory before it
+  auto wsLoadBegin() -> void;
   int wsFrameWord[4] = {-1, -1, -1, -1};  //the tile a Super FX game frames its 3D view with, per layer
   uint wsMode7Seen = 0;  //how many Mode 7 lines the frame being drawn has
   uint16 wsMidH[4] = {}, wsMidV[4] = {};  //each layer's scroll in the middle of the last frame

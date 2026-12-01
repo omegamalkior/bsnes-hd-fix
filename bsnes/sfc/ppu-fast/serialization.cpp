@@ -2,6 +2,12 @@ auto PPU::serialize(serializer& s) -> void {
   ppubase.Thread::serialize(s);
   PPUcounter::serialize(s);
 
+  //(the widescreen bookkeeping of map writes, see wsstale.cpp, is not part of the state: it is kept
+  //across a load that hardly changes video memory, such as rewinding, run-ahead, or loading a state
+  //saved a moment ago, and started over for anything else)
+  bool load = s.mode() == serializer::Load;
+  if(load && !wsLoading) wsLoadBegin();
+  uint16* vramBefore = wsVramBefore;
   latch.serialize(s);
   io.serialize(s);
   s.array(vram);
@@ -10,7 +16,24 @@ auto PPU::serialize(serializer& s) -> void {
 
   Line::start = 0;
   Line::count = 0;
-  if(s.mode() == serializer::Load) wsReset();  //the recorded map writes belong to the old state
+  if(load) {
+    uint changed = 0;
+    for(uint a : range(32768)) changed += vram[a] != vramBefore[a];
+    if(!wsAge || changed * 4 > 32768) {
+      wsReset();  //the recorded map writes belong to another moment of the game
+    } else {
+      //(words that differ were written in a moment the load went back over or ahead of: count them as
+      //written now, so nothing is judged by them until the game writes them again)
+      for(uint a : range(32768)) if(vram[a] != vramBefore[a]) wsAge[a] = wsFrame, wsTag[a] = {};
+    }
+    wsLoading = false;
+  }
+}
+
+auto PPU::wsLoadBegin() -> void {
+  if(!wsVramBefore) wsVramBefore = new uint16[32768];
+  memory::copy<uint16>(wsVramBefore, vram, 32768);
+  wsLoading = true;
 }
 
 auto PPU::Latch::serialize(serializer& s) -> void {

@@ -42,8 +42,10 @@ auto System::unserialize(serializer& s) -> bool {
   if(string{version} != Emulator::SerializerVersion) return false;
   if(fastPPU != hacks.fastPPU) return false;
 
+  ppufast.wsLoadBegin();  //(the widescreen bookkeeping decides after the load whether it still holds)
   if(synchronize) power(/* reset = */ false);
   serializeAll(s, synchronize);
+
   return true;
 }
 
