@@ -435,6 +435,7 @@ public:
   //each layer, on each line of the last frame: was it what shows at the left or right edge of the
   //picture, or covered there only by sprites or by layers that go on into the side areas themselves
   bool wsEdgeShown[4][240];
+  uint8 wsEdgeSides[4][240];  //...per side (1 left, 2 right): what mostly shows just inside that edge
   bool wsEdgeSelf[4][240];  //...was it itself what shows there
   uint wsEdgeLines[4] = {};  //on how many lines of the last frame each layer itself showed at an edge
   uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
