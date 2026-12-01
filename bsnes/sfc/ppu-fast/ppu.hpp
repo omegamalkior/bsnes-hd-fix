@@ -410,6 +410,7 @@ public:
   WsLayer wsLayer[4];
   uint16 wsScrollPrev[4] = {}, wsScrollCur[4] = {};  //each layer's scroll in the last two frames
   uint32 wsLineScroll[4][240] = {};  //each layer's scroll on each line of the last frame
+  bool wsLineMoved[4][240] = {};  //each line of each layer was scrolled off a whole screen at some time on this screen
   bool wsScrolled[4] = {};  //some line of the layer was scrolled in the last frame
   uint32 wsScrollFrames[4] = {};  //frames the layer was scrolled in since its screen began
   //the layer scrolls (follows a camera, or moves as a sky or water does): for a second or more in all

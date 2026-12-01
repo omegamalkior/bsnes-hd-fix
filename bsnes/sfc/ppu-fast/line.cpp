@@ -96,6 +96,7 @@ auto PPU::Line::flush() -> void {
           uint32 scroll = (lb[n]->hoffset & 1023) | (lb[n]->voffset & 1023) << 10;
           if(scroll != ppu.wsLineScroll[n][Line::start + y]) ppu.wsScrolled[n] = true;
           ppu.wsLineScroll[n][Line::start + y] = scroll;
+          if(lb[n]->hoffset & 255) ppu.wsLineMoved[n][Line::start + y] = true;
         }
       }
       //(the scroll positions in the middle of the picture, below status bars, for wsJudgeFrame)

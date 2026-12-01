@@ -32,6 +32,7 @@ auto PPU::wsReset() -> void {
   for(uint n : range(4)) for(uint y : range(240)) wsEdgeShown[n][y] = true, wsEdgeSelf[n][y] = false;
   for(uint n : range(4)) for(uint y : range(240)) wsLineScroll[n][y] = 0;
   for(uint n : range(4)) wsScrolled[n] = false, wsScrollFrames[n] = 0;
+  for(uint n : range(4)) for(uint y : range(240)) wsLineMoved[n][y] = false;
 }
 
 //a batch of at least this many words written to one map in one frame loads a screen or a level
@@ -94,6 +95,7 @@ auto PPU::wsCutFrame() -> void {
       }
       if(cut) {
         wsScrollFrames[n] = 0;  //(scrolling before a new screen says nothing about it)
+        for(uint y : range(240)) wsLineMoved[n][y] = false;
         auto& layer = wsLayer[n];
         if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) {
           layer = {};

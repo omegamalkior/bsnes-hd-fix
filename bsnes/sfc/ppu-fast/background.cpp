@@ -39,9 +39,10 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //(only a layer that itself shows at the edges of the picture, as a sky does, and there only on lines
       //where nothing covers it at the edges but sprites or layers that are widened too: under a still
       //panel it would bring out what the panel covers, and a figure drawn on a layer would be repeated)
-      //(a line of rippling water whose shift happens to be a whole screen is still part of the water: it
-      //counts as scrolled when scrolled lines lie close both above and below it, unlike a status bar's band)
-      bool lineScrolled = self.hoffset & 255;
+      //(a line whose shift happens to be a whole screen right now is still part of a scrolling layer: a sky
+      //passing through 0, or a line of rippling water. it counts as scrolled if it was scrolled before on
+      //this screen, or when scrolled lines lie close both above and below it, unlike a status bar's band)
+      bool lineScrolled = (self.hoffset & 255) || (this->y < 240 && ppufast.wsLineMoved[source][this->y]);
       if(!lineScrolled && this->y < 240) {
         bool above = false, below = false;
         for(int d = 1; d <= 3; d++) {
