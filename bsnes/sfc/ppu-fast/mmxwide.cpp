@@ -43,6 +43,12 @@ auto PPU::dkcWord(int wx, int wy) const -> int {
   uint a = dkcLayout + (wx >> 5) * 0x20 + (wy >> 5) * 2;
   if(a + 1 >= 0x20000) return -1;
   uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
+  //(columns all of block 0 lie beyond the ends of the level: nothing there)
+  if(!block) {
+    uint column = dkcLayout + (wx >> 5) * 0x20, any = 0;
+    for(uint k : range(32)) any |= cpu.wram[column + k];
+    if(!any) return -1;
+  }
   uint tx = (wx >> 3) & 3, ty = (wy >> 3) & 3;
   if(block & 0x4000) tx = 3 - tx;
   if(block & 0x8000) ty = 3 - ty;
@@ -111,7 +117,9 @@ auto PPU::mmxFrame() -> void {
     if(wsExt <= 0 || io.bgMode != 1 || io.bg1.tileMode == TileMode::Inactive || io.bg1.tileSize) return;
     uint checked, wrong, varied;
     mmxCheck(0, 0, 1, checked, wrong, varied);
-    if(checked < 512 || wrong * 64 > checked || varied < 64) return;
+    //(the game draws a strip over the top row of the level at times: up to two rows may differ, and each
+    //line is checked again on its own when drawn, see background.cpp)
+    if(checked < 512 || wrong * 14 > checked || varied < 64) return;
     mmx.on[0] = true;
     mmx.scrollX[0] = io.bg1.hoffset, mmx.scrollY[0] = io.bg1.voffset;
     return;
