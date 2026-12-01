@@ -29,7 +29,7 @@ auto PPU::wsReset() -> void {
   for(uint n : range(4)) wsCutValid[n] = false, wsRestFrames[n] = 0, wsTurning[n] = false;
   wsShown = false, wsDarkFrom = 0, wsShownFrom = 0;
   wsMidValid = false;
-  for(uint n : range(4)) for(uint y : range(240)) wsEdgeShown[n][y] = true;
+  for(uint n : range(4)) for(uint y : range(240)) wsEdgeShown[n][y] = true, wsEdgeSelf[n][y] = false;
   for(uint n : range(4)) for(uint y : range(240)) wsLineScroll[n][y] = 0;
   for(uint n : range(4)) wsScrolled[n] = false, wsScrollFrames[n] = 0;
 }

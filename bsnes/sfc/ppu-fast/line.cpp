@@ -287,15 +287,17 @@ auto PPU::Line::render(bool fieldID) -> void {
     int wss = scaled ? ppu.widescreen() * rscale : 0;
     int edges[2] = {wss, (scaled ? 255 * (int)rscale : 255) + wss};
     for(uint n : range(4)) {
-      bool shown = !scaled;
+      bool shown = !scaled, self = !scaled;
       for(int e : edges) {
         const Pixel& a = above[e];
         const Pixel& b = below[e];
         uint s = a.source == Source::COL ? b.source : a.source;
+        if(s == n) self = true;
         if(s == n || s == Source::OBJ1 || s == Source::OBJ2) shown = true;
         else if(s <= Source::BG4 && wsWide[s]) shown = true;
       }
       ppufast.wsEdgeShown[n][this->y] = shown;
+      ppufast.wsEdgeSelf[n][this->y] = self;
     }
   }
 

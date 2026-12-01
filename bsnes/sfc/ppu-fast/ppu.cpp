@@ -153,6 +153,8 @@ auto PPU::scanline() -> void {
     for(uint n : range(4)) {
       if(wsScrolled[n]) wsScrollFrames[n]++;
       wsScrolled[n] = false;
+      wsEdgeLines[n] = 0;
+      for(uint y : range(240)) wsEdgeLines[n] += wsEdgeSelf[n][y];
     }
     wsCutFrame();
     wsJudgeFrame();
