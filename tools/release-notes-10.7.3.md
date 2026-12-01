@@ -6,7 +6,7 @@ Changes since 10.7.2:
 - **Mega Man X, X2 and X3 stages, built in.** These games draw their stage layers only for the original 256 pixel picture. The side areas now come from the stage data the game keeps in memory (with the same every-frame check), so walls, floors and backgrounds continue at every aspect ratio, and walls at the end of a room keep closing it off.
 - **New option "Widescreen - Hide Leftover Screens"** (on by default): leaves out of the side areas what does not belong to the current screen:
   - scenery left over from an earlier screen after the camera cuts, a page turns or the game switches maps (Yoshi's Island intro, Ogre Battle cards, Castlevania IV intro);
-  - garbage: map memory the game never wrote for the layer, or uses for something else (Super Castlevania IV Block 1-1, Super Double Dragon casino strips);
+  - garbage: map memory the game never wrote for the layer, or uses for something else (Super Castlevania IV Block 1-1, Super Double Dragon casino strips, Yoshi's Island message boards);
   - another screen's text on a still screen (Mystical Ninja Game Over).
   The same verdict is now used at every aspect ratio (before, narrow ratios could show a piece that wider ones hid). Big art running on across the edge of the picture, such as a boss drawn on a background layer, is kept. Games that set their maps up partway down the screen (Castlevania IV) are judged as they are actually drawn.
 - **Scrolling skies, seas and patterns on one-screen layers now widen.** A 256 pixel wide layer used to be left out of the side areas (so menus would not repeat their text). One that the game keeps scrolling (Donkey Kong Country 2 sky and sea, Donkey Kong Country 3 world map water, Super Mario RPG name screen pattern) wraps around by design and is now repeated, but only on lines where it is what shows at the edge of the picture, so nothing hidden under a still panel comes out (Super Mario Kart driver select stays as it was).
@@ -14,4 +14,4 @@ Changes since 10.7.2:
 
 Known limits (not changed): areas a game has not loaded into video memory yet stay black (Contra III stage start, Donkey Kong Country 2 deck, Demon's Crest when the camera rests at a room's left edge); streamed columns ahead of the camera can be stale (Donkey Kong Country; the optional "Hide Stale Scenery" filter hides them but also real scenery, so it stays off); Super Bomberman repeats its arena beyond the outer walls; Secret of Mana shows its filler tile outside rooms.
 
-Save states of Super Metroid and A Link to the Past (original, Redux, The Shadow's Fall) look identical to 10.7.2 at every aspect ratio.
+Save states of Super Metroid, A Link to the Past Redux and The Shadow's Fall look identical to 10.7.2 at every aspect ratio; the A Link to the Past overworld state differs only by the new overworld sides.
