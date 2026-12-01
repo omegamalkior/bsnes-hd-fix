@@ -41,11 +41,11 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //panel it would bring out what the panel covers, and a figure drawn on a layer would be repeated)
       //(a line whose shift happens to be a whole screen right now is still part of a scrolling layer: a sky
       //passing through 0, or a line of rippling water. it counts as scrolled if it was scrolled before on
-      //this screen and is still moving (within the last second: scenery that slid in and came to rest at 0
-      //is a still picture again), or when scrolled lines lie close both above and below it, unlike a
-      //status bar's band)
+      //this screen while other lines of the layer are shifted now (a layer that slid in and came to rest
+      //at 0 as a whole, such as credits text, is a still picture again), or when scrolled lines lie close
+      //both above and below it, unlike a status bar's band)
       bool lineScrolled = (self.hoffset & 255) || (this->y < 240 && ppufast.wsLineMoved[source][this->y]
-                       && ppufast.wsFrame - ppufast.wsLineChanged[source][this->y] <= 60);
+                       && ppufast.wsOffLines[source] > 0);
       if(!lineScrolled && this->y < 240) {
         bool above = false, below = false;
         for(int d = 1; d <= 3; d++) {
