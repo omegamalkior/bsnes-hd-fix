@@ -34,25 +34,26 @@ static const uint mmxLayout[2] = {0xe800, 0xec00};
 //dir: the side area being drawn (-1 left, +1 right; 0 for the original picture)
 //Donkey Kong Country 2: the whole level is in work RAM. its layout is a list of columns 32 pixels wide
 //and 16 blocks tall (one word per 32x32 pixel block: block number, bit 14 mirrored sideways, bit 15
-//upside down) from $7E:FF00, and the blocks are 4x4 tilemap words each from $7F:1BE0. the game only
-//writes the part of the level around the picture into its background map, so a ship's deck stopped at
-//the edges of the original picture
-static const uint dkcLayout = 0xff00, dkcBlocks = 0x11be0;
+//upside down) from $7E:FF00 (the level's first column, at 256 pixels, from $7F:0000), and right after
+//it the blocks, 4x4 tilemap words each (where they start differs with the length of the level, so it is
+//searched for, see mmxFrame). the game only writes the part of the level around the picture into its
+//background map, so a ship's deck stopped at the edges of the original picture
+static const uint dkcLayout = 0xff00;
 auto PPU::dkcWord(int wx, int wy) const -> int {
   if(wx < 0 || wy < 0 || wy >= 16 * 32) return -1;
   uint a = dkcLayout + (wx >> 5) * 0x20 + (wy >> 5) * 2;
-  if(a + 1 >= 0x20000) return -1;
+  if(a < 0x10000 || a + 1 >= mmx.dkcTable) return -1;  //(before the level, or past its end)
   uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
   //(columns all of block 0 lie beyond the ends of the level: nothing there)
   if(!block) {
-    uint column = dkcLayout + (wx >> 5) * 0x20, any = 0;
+    uint column = dkcLayout + (wx >> 5) * 0x20, any = 0;  //(within the layout, see above)
     for(uint k : range(32)) any |= cpu.wram[column + k];
     if(!any) return -1;
   }
   uint tx = (wx >> 3) & 3, ty = (wy >> 3) & 3;
   if(block & 0x4000) tx = 3 - tx;
   if(block & 0x8000) ty = 3 - ty;
-  uint t = dkcBlocks + (block & 0x3ff) * 32 + ty * 8 + tx * 2;
+  uint t = mmx.dkcTable + (block & 0x3ff) * 32 + ty * 8 + tx * 2;
   if(t + 1 >= 0x20000) return -1;
   uint word = cpu.wram[t] | cpu.wram[t + 1] << 8;
   return word ^ (block & 0xc000);
@@ -116,10 +117,24 @@ auto PPU::mmxFrame() -> void {
     //(only the main layer, BG1, holds the level; checked against the picture every frame)
     if(wsExt <= 0 || io.bgMode != 1 || io.bg1.tileMode == TileMode::Inactive || io.bg1.tileSize) return;
     uint checked, wrong, varied;
-    mmxCheck(0, 0, 1, checked, wrong, varied);
     //(the game draws a strip over the top row of the level at times: up to two rows may differ, and each
     //line is checked again on its own when drawn, see background.cpp)
-    if(checked < 512 || wrong * 14 > checked || varied < 64) return;
+    auto good = [&] { return checked >= 512 && wrong * 14 <= checked && varied >= 64; };
+    mmxCheck(0, 0, 1, checked, wrong, varied);
+    if(!good()) {
+      //another level: the blocks start right after its layout. search (not every frame)
+      if(mmx.retry[0]) { mmx.retry[0]--; return; }
+      uint table = mmx.dkcTable;
+      bool found = false;
+      for(mmx.dkcTable = 0x10040; mmx.dkcTable < 0x1f000 && !found; mmx.dkcTable += 0x20) {
+        mmxCheck(0, 0, 37, checked, wrong, varied);
+        if(checked < 12 || wrong) continue;
+        mmxCheck(0, 0, 1, checked, wrong, varied);
+        if(good()) found = true;
+      }
+      if(found) mmx.dkcTable -= 0x20;
+      else { mmx.dkcTable = table; mmx.retry[0] = 30; return; }
+    }
     mmx.on[0] = true;
     mmx.scrollX[0] = io.bg1.hoffset, mmx.scrollY[0] = io.bg1.voffset;
     return;

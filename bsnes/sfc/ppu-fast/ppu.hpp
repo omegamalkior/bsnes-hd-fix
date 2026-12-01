@@ -364,6 +364,7 @@ public:
     const uint8_t* rom = nullptr;
     uint romSize = 0;
     bool dkc = false;     //Donkey Kong Country 2 is loaded (drawn the same way from its level layout)
+    uint dkcTable = 0x10000;  //where its block designs are in work RAM (the level layout ends there; found by search)
   } mmx;
   auto dkcWord(int wx, int wy) const -> int;
   auto mmxPower() -> void;
