@@ -29,6 +29,7 @@ auto PPU::wsReset() -> void {
   for(uint n : range(4)) wsCutValid[n] = false, wsRestFrames[n] = 0, wsTurning[n] = false;
   wsShown = false, wsDarkFrom = 0, wsShownFrom = 0;
   wsMidValid = false;
+  for(uint n : range(4)) for(uint y : range(240)) wsEdgeShown[n][y] = true;
   for(uint n : range(4)) for(uint y : range(240)) wsLineScroll[n][y] = 0;
   for(uint n : range(4)) wsScrolled[n] = false, wsScrollFrames[n] = 0;
 }
@@ -221,19 +222,33 @@ auto PPU::wsJudgeFrame() -> void {
       uint minimum = 48 / (tile / 8) / (tile / 8);  //(16x16 tiles: a quarter as many)
       if(!mode && all >= min(minimum, 16u)) {
         //almost nothing the picture shows, mostly in colours it does not use: a stray copy of other art
-        bool unrelated = all >= minimum && ((allKnown * 100 < all * 3 && allUnseen * 100 >= all * 60)
-                                         //(or little the picture shows, and much of it in other colours)
-                                         || (allKnown * 100 < all * 25 && allUnseen * 100 >= all * 40));
-        //little the picture shows, and much less coherent than the picture: garbage
         uint pairs, same, near;
         coherence(side ? 256 : -ext, side ? 256 + ext : 0, pairs, same, near);
-        bool incoherent = pairs >= minimum && picPairs >= minimum && allKnown * 100 < all * 25
+        bool lessCoherent = pairs >= minimum && picPairs >= minimum
+                         && near * 100 * picPairs <= (picNear * 100 - picPairs * 10) * pairs;
+        //(a layer the picture shows nothing of has no colours or tiles to compare with: scenery about to
+        //come into view on it is not judged so)
+        bool unrelated = palettes && all >= minimum && ((allKnown * 100 < all * 3 && allUnseen * 100 >= all * 60)
+                                         //(or little the picture shows, much of it in other colours, and in
+                                         //pieces less coherent than the picture's: new scenery coming into
+                                         //view in colours of its own is drawn as coherently as the rest)
+                                         || (allKnown * 100 < all * 25 && allUnseen * 100 >= all * 40 && lessCoherent));
+        //little the picture shows, and much less coherent than the picture: garbage
+        bool incoherent = palettes && pairs >= minimum && picPairs >= minimum && allKnown * 100 < all * 25
                        && same * 100 * picPairs <= (picSame * 100 - picPairs * 20) * pairs
                        && near * 100 * picPairs <= (picNear * 100 - picPairs * 20) * pairs;
         //a still screen (a menu, a game over screen) whose side areas show next to nothing the picture
         //shows: another screen's text or pieces. (a level still being entered continues the picture
         //with the same blocks, and its new scenery comes with scrolling)
-        bool still = !wsMoving(n) && all >= 16 && allKnown * 100 < all * 3;
+        //(art running on across the edge of the picture, such as a big boss drawn on a layer, belongs to it)
+        uint edges = 0, contacts = 0;
+        for(uint py = 0; py < 224; py += tile) {
+          if(!lineOwn(py)) continue;
+          uint16 in = vram[wordAt(side ? 256 - (int)tile : 0, py)];
+          uint16 out = vram[wordAt(side ? 256 : -(int)tile, py)];
+          edges += in != 0, contacts += in && out;
+        }
+        bool still = !wsMoving(n) && all >= 16 && allKnown * 100 < all * 3 && contacts * 4 < max(edges, 1u);
         if(unrelated || incoherent || still) mode = 2;
       }
       layer.foreignSide[side] = mode;

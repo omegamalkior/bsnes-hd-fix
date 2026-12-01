@@ -242,6 +242,7 @@ auto PPU::Line::render(bool fieldID) -> void {
   for (int i = 1; fast && i < scale; i++) if(bgFixedColors[i] != bgFixedColors[0]) fast = false;
   if(fast) scale = 1;
   rscale = scale;
+  for(auto& wide : wsWide) wide = false;
 
   //parts of the line that end up masked do not need their backgrounds drawn
   clipL = -65536, clipR = 65536;
@@ -279,6 +280,24 @@ auto PPU::Line::render(bool fieldID) -> void {
   renderBackground(io.bg4, Source::BG4);
   renderObject(io.obj);
   if(io.extbg == 1) renderBackground(io.bg2, Source::BG2);
+
+  //what shows at the edges of the picture (for widening scrolling one-screen layers, see renderBackground)
+  if(this->y < 240) {
+    bool scaled = ppu.hd() || ppu.ss();
+    int wss = scaled ? ppu.widescreen() * rscale : 0;
+    int edges[2] = {wss, (scaled ? 255 * (int)rscale : 255) + wss};
+    for(uint n : range(4)) {
+      bool shown = !scaled;
+      for(int e : edges) {
+        const Pixel& a = above[e];
+        const Pixel& b = below[e];
+        uint s = a.source == Source::COL ? b.source : a.source;
+        if(s == n || s == Source::OBJ1 || s == Source::OBJ2) shown = true;
+        else if(s <= Source::BG4 && wsWide[s]) shown = true;
+      }
+      ppufast.wsEdgeShown[n][this->y] = shown;
+    }
+  }
 
   //TODO: move to own method
   int THRESHOLD = 4;

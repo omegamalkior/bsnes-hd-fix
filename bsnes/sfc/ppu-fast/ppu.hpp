@@ -418,6 +418,9 @@ public:
   IO::Background wsMidBg[4];  //each layer as the middle of the last frame was drawn with it (games
                               //change maps and scroll for status bars after line 0)
   bool wsMidValid = false;
+  //each layer, on each line of the last frame: was it what shows at the left or right edge of the
+  //picture, or covered there only by sprites or by layers that go on into the side areas themselves
+  bool wsEdgeShown[4][240];
   uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
   bool wsCutValid[4] = {};
   uint16 wsCutAddr[4] = {};
@@ -483,6 +486,7 @@ public:
     uint y;  //constant
     bool fieldID;
     uint rscale = 1;         //scale this line is rendered at (1 when it can simply be enlarged afterwards)
+    bool wsWide[4] = {};     //which layers this line draws into the side areas
     int clipL = -65536;      //backgrounds are only drawn for x in [clipL, clipR): the rest is masked anyway
     int clipR = 65536;
 
