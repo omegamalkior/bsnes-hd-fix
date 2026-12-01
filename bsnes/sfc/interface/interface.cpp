@@ -358,7 +358,7 @@ extern "C" uint16_t* bsnes_hd_bgregs() {
               | b[i]->window.twoEnable << 4 | b[i]->window.twoInvert << 5 | b[i]->window.aboveEnable << 6 | b[i]->window.belowEnable << 7
               | b[i]->window.mask << 8;
     auto& l = ppu.wsLayer[i];
-    r[i*12+7] = l.scene & 0xffff; r[i*12+8] = l.streams << 1 | l.foreign << 2; r[i*12+9] = ppu.wsFrame & 0xffff;
+    r[i*12+7] = l.scene & 0xffff; r[i*12+8] = l.streams << 1 | l.foreign << 2 | l.foreignSide[0] << 4 | l.foreignSide[1] << 6 | l.zeroSide[0] << 8 | l.zeroSide[1] << 9; r[i*12+9] = ppu.wsFrame & 0xffff;
     r[i*12+10] = l.judgedOld; r[i*12+11] = l.judgedKnown;
   }
   r[48] = io.window.oneLeft; r[49] = io.window.oneRight; r[50] = io.window.twoLeft; r[51] = io.window.twoRight;

@@ -419,6 +419,8 @@ public:
   auto wsBg(uint n) -> IO::Background&;
   auto wsFrameTiles() -> void;
   bool wsLoading = false;  //a state is being loaded (see serialization.cpp)
+  bool wsWritesKnown = false;  //every map write since the game was powered on has been seen (no state of
+                               //another session loaded since), so a word never written is known as such
   uint16* wsVramBefore = nullptr;  //video memory before it
   auto wsLoadBegin() -> void;
   int wsFrameWord[4] = {-1, -1, -1, -1};  //the tile a Super FX game frames its 3D view with, per layer

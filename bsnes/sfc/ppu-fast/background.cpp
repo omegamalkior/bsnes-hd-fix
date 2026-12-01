@@ -245,21 +245,31 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       continue;
     }
 
-    //(never written map memory, see wsJudgeFrame. where another layer's map was never written there,
+    //(never written map memory, see wsJudgeFrame. where another layer's map was never written at all,
     //its room or level has ended, and this layer is left out as well)
-    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn()) {
+    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn() && !zeldaSides && !mmxSides) {
       bool outside = false;
       for(uint n = 0; n < 4 && !outside; n++) {
         const auto& layer = ppufast.wsLayer[n];
         PPU::IO::Background& other = n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4;
         if(other.tileMode == TileMode::Inactive || other.tileMode == TileMode::Mode7 || other.screenAddress != layer.screenAddress) continue;
-        if(n != source && (!(other.aboveEnable || other.belowEnable) || !wsWide[n])) continue;
+        if(n <= 1 && (ppufast.mmx.on[n] || ppufast.zelda.on[n])) continue;  //(drawn from the game's own data)
+        if(n != source && (!(other.aboveEnable || other.belowEnable) || !wsWide[n] || !ppufast.wsWritesKnown || !ppufast.wsAge)) continue;
         uint ohmask = (width << other.tileSize << !!(other.screenSize & 1)) - 1;
         uint ovmask = (width << other.tileSize << !!(other.screenSize & 2)) - 1;
         if(!layer.zeroSide[wsOldRight(x, ohmask)]) continue;
         uint ox = n == source ? hoffset : ((uint)(x + 4) + other.hoffset) & ohmask;
         uint oy = n == source ? voffset : (y + other.voffset) & ovmask;
-        outside = !getTile(other, ox, oy);
+        if(getTile(other, ox, oy)) continue;
+        if(n == source) { outside = true; continue; }
+        //(the other layer's word must never have been written: a word 0 the game wrote is an empty tile
+        //of its level, with this layer showing through)
+        uint tileSize = 3 + other.tileSize;
+        uint tileX = ox >> tileSize, tileY = oy >> tileSize;
+        uint offset = (tileY & 0x1f) << 5 | (tileX & 0x1f);
+        if(tileX & 0x20) offset += other.screenSize & 1 ? 32 << 5 : 0;
+        if(tileY & 0x20) offset += other.screenSize & 2 ? 32 << 5 + (other.screenSize & 1) : 0;
+        outside = ppufast.wsAge[(other.screenAddress + offset) & 0x7fff] == 0;
       }
       if(outside) { x += 8; continue; }
     }

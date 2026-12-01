@@ -21,6 +21,7 @@ auto PPU::serialize(serializer& s) -> void {
     for(uint a : range(32768)) changed += vram[a] != vramBefore[a];
     if(!wsAge || changed * 4 > 32768) {
       wsReset();  //the recorded map writes belong to another moment of the game
+      wsWritesKnown = false;
     } else {
       //(words that differ were written in a moment the load went back over or ahead of: count them as
       //written now, so nothing is judged by them until the game writes them again)

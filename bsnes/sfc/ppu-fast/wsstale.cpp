@@ -281,10 +281,12 @@ auto PPU::wsFrameTiles() -> void {
     auto& bg = wsBg(n);
     if(!wsExt || bg.tileMode > TileMode::BPP8 || bg.tileSize || (bg.screenSize & 1) == 0) continue;
     uint filled[2] = {};
-    for(uint ty : range(28)) {
-      uint my = ((bg.voffset >> 3) + ty) & 31;
+    uint rows = (224 + (bg.voffset & 7) + 7) >> 3;  //(the map rows the picture shows)
+    for(uint ty : range(rows)) {
+      uint row = ((bg.voffset >> 3) + ty) & (bg.screenSize & 2 ? 63 : 31);
+      uint rowBase = (row & 31) * 32 + (row & 32 ? 2048 : 0);  //(a map two screens tall: the lower ones)
       for(uint half : range(2)) {
-        for(uint tx : range(32)) filled[half] += vram[(bg.screenAddress + half * 1024 + my * 32 + tx) & 0x7fff] != 0;
+        for(uint tx : range(32)) filled[half] += vram[(bg.screenAddress + rowBase + half * 1024 + tx) & 0x7fff] != 0;
       }
     }
     if((filled[0] == 0) == (filled[1] == 0)) continue;
