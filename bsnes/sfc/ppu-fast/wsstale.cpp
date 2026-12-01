@@ -123,6 +123,7 @@ auto PPU::wsJudgeFrame() -> void {
     auto& layer = wsLayer[n];
     layer.foreign = false;
     layer.foreignSide[0] = layer.foreignSide[1] = false;
+    layer.zeroSide[0] = layer.zeroSide[1] = false;
     auto& bg = wsBg(n);
     if(mode7 || !wsAge || !wsExt || bg.tileMode == TileMode::Mode7 || bg.tileMode == TileMode::Inactive) continue;
     if(layer.scene && (bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize)) continue;
@@ -198,6 +199,7 @@ auto PPU::wsJudgeFrame() -> void {
     for(uint side : range(2)) {
       //all: every tile in the side area; old: only those not written since the screen began
       uint all = 0, allKnown = 0, allUnseen = 0, old = 0, oldKnown = 0;
+      uint cells = 0, zeros = 0;
       static uint64 counted[1024];
       memory::fill<uint64>(counted, 1024);
       for(uint py = 0; py < 224; py += tile) {
@@ -205,6 +207,7 @@ auto PPU::wsJudgeFrame() -> void {
         for(int px = side ? 256 : -ext; px < (side ? 256 + ext : -(int)tile + 1); px += tile) {
           uint a = wordAt(px, py);
           uint16 w = vram[a];
+          cells++, zeros += !w;
           if(!w || counted[w >> 6] >> (w & 63) & 1) continue;
           counted[w >> 6] |= 1ull << (w & 63);
           bool known = seen[w >> 6] >> (w & 63) & 1;
@@ -253,6 +256,10 @@ auto PPU::wsJudgeFrame() -> void {
         if(unrelated || incoherent || still) mode = 2;
       }
       layer.foreignSide[side] = mode;
+      //map word 0 (tile 0) is what map memory holds where nothing was written. most games keep tile 0
+      //blank, but some keep graphics there (Spider-Man: Maximum Carnage), which would fill the side
+      //areas. on a layer whose picture never uses word 0, it is left out of the side areas
+      layer.zeroSide[side] = zeros && !(seen[0] & 1);
       if(side == 0) layer.judgedOld = all, layer.judgedKnown = allKnown;
     }
     layer.foreign = layer.foreignSide[0] || layer.foreignSide[1];

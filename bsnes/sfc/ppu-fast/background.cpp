@@ -245,6 +245,25 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       continue;
     }
 
+    //(never written map memory, see wsJudgeFrame. where another layer's map was never written there,
+    //its room or level has ended, and this layer is left out as well)
+    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn()) {
+      bool outside = false;
+      for(uint n = 0; n < 4 && !outside; n++) {
+        const auto& layer = ppufast.wsLayer[n];
+        PPU::IO::Background& other = n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4;
+        if(other.tileMode == TileMode::Inactive || other.tileMode == TileMode::Mode7 || other.screenAddress != layer.screenAddress) continue;
+        if(n != source && (!(other.aboveEnable || other.belowEnable) || !wsWide[n])) continue;
+        uint ohmask = (width << other.tileSize << !!(other.screenSize & 1)) - 1;
+        uint ovmask = (width << other.tileSize << !!(other.screenSize & 2)) - 1;
+        if(!layer.zeroSide[wsOldRight(x, ohmask)]) continue;
+        uint ox = n == source ? hoffset : ((uint)(x + 4) + other.hoffset) & ohmask;
+        uint oy = n == source ? voffset : (y + other.voffset) & ovmask;
+        outside = !getTile(other, ox, oy);
+      }
+      if(outside) { x += 8; continue; }
+    }
+
     //(the frame a Super FX game draws around its 3D view, see wsFrameTiles)
     if(ppufast.wsFrameWord[source] >= 0 && x + 8 > 0 && x < 256 && (x < 16 || x + 8 > 240)
     && getTile(self, hoffset, voffset) == (uint)ppufast.wsFrameWord[source]) {

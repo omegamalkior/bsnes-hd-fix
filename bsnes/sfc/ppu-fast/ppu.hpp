@@ -397,6 +397,7 @@ public:
     uint32 scene = 0;       //frame the current screen started being drawn (0: no cut seen)
     bool foreign = false;   //this frame, what is left over in the side areas does not look like the picture
     uint8 foreignSide[2] = {};  //per side area (left, right): 1 leftovers (old tiles), 2 garbage (all tiles)
+    bool zeroSide[2] = {};      //per side area: map words 0 there are memory never written (see wsJudgeFrame)
     uint judgedOld = 0, judgedKnown = 0;  //(debug)
   };
   uint32* wsAge = nullptr;  //one per VRAM word: frame it was last written (0: not since power on or a state load)
