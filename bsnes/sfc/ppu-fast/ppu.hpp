@@ -363,8 +363,9 @@ public:
     int scrollX[2] = {}, scrollY[2] = {};
     const uint8_t* rom = nullptr;
     uint romSize = 0;
-    bool dkc = false;     //Donkey Kong Country 1 or 2 is loaded (drawn the same way from its level layout)
+    bool dkc = false;     //Donkey Kong Country 1, 2 or 3 is loaded (drawn the same way from its level layout)
     bool dkc1 = false;    //...Donkey Kong Country (its layouts are in the ROM)
+    uint dkcLayer = 0;    //the layer that holds the level (Donkey Kong Country 3: BG2)
     uint dkcTable = 0x10000;  //where its block designs are in work RAM (the level layout ends there; found by search)
   } mmx;
   auto dkcWord(int wx, int wy) const -> int;

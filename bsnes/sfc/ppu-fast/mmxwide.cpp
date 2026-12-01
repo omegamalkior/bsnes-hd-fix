@@ -22,6 +22,8 @@ auto PPU::mmxPower() -> void {
   auto& rom = cartridge.rom.size() ? cartridge.rom : hitachidsp.rom;
   if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DIDDY'S KONG QUEST", 18)) mmx.dkc = true;
   if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DONKEY KONG COUNTRY  ", 21)) mmx.dkc = mmx.dkc1 = true;
+  //(Donkey Kong Country 3 keeps its levels as Country 2 does, but draws them on BG2)
+  if(rom.size() >= 0x10000 && !memcmp(rom.data() + 0xffc0, "DONKEY KONG COUNTRY 3", 21)) mmx.dkc = true, mmx.dkcLayer = 1;
   if(rom.size() < 0xc8000) return;
   const char* title = "MEGAMAN X";
   mmx.cart = !memcmp(rom.data() + 0x7fc0, title, strlen(title));
@@ -83,7 +85,7 @@ auto PPU::dkcWord(int wx, int wy) const -> int {
 }
 
 auto PPU::mmxWord(uint n, uint screens, int wx, int wy, int dir) const -> int {
-  if(mmx.dkc) return n == 0 ? dkcWord(wx, wy) : -1;
+  if(mmx.dkc) return n == mmx.dkcLayer ? dkcWord(wx, wy) : -1;
   //(continue the edge block column or row outwards)
   if(wx < 0) wx = (wx & 15);
   if(wy < 0) wy = (wy & 15);
@@ -137,30 +139,32 @@ auto PPU::mmxCheck(uint n, uint screens, uint step, uint& checked, uint& wrong, 
 auto PPU::mmxFrame() -> void {
   mmx.on[0] = mmx.on[1] = false;
   if(mmx.dkc) {
-    //(only the main layer, BG1, holds the level; checked against the picture every frame)
-    if(wsExt <= 0 || io.bgMode != 1 || io.bg1.tileMode == TileMode::Inactive || io.bg1.tileSize) return;
+    //(only the main layer, BG1 (Country 3: BG2), holds the level; checked against the picture every frame)
+    uint L = mmx.dkcLayer;
+    auto& bg = L == 0 ? io.bg1 : io.bg2;
+    if(wsExt <= 0 || io.bgMode != 1 || bg.tileMode == TileMode::Inactive || bg.tileSize) return;
     uint checked, wrong, varied;
     //(the game draws a strip over the top row of the level at times: up to two rows may differ, and each
     //line is checked again on its own when drawn, see background.cpp)
     auto good = [&] { return checked >= 512 && wrong * 14 <= checked && varied >= 64; };
-    mmxCheck(0, 0, 1, checked, wrong, varied);
+    mmxCheck(L, 0, 1, checked, wrong, varied);
     if(!good() && !mmx.dkc1) {
       //another level: the blocks start right after its layout. search (not every frame)
-      if(mmx.retry[0]) { mmx.retry[0]--; return; }
+      if(mmx.retry[L]) { mmx.retry[L]--; return; }
       uint table = mmx.dkcTable;
       bool found = false;
       for(mmx.dkcTable = 0x10040; mmx.dkcTable < 0x1f000 && !found; mmx.dkcTable += 0x20) {
-        mmxCheck(0, 0, 37, checked, wrong, varied);
+        mmxCheck(L, 0, 37, checked, wrong, varied);
         if(checked < 12 || wrong) continue;
-        mmxCheck(0, 0, 1, checked, wrong, varied);
+        mmxCheck(L, 0, 1, checked, wrong, varied);
         if(good()) found = true;
       }
       if(found) mmx.dkcTable -= 0x20;
-      else { mmx.dkcTable = table; mmx.retry[0] = 30; return; }
+      else { mmx.dkcTable = table; mmx.retry[L] = 30; return; }
     }
     if(!good()) return;
-    mmx.on[0] = true;
-    mmx.scrollX[0] = io.bg1.hoffset, mmx.scrollY[0] = io.bg1.voffset;
+    mmx.on[L] = true;
+    mmx.scrollX[L] = bg.hoffset, mmx.scrollY[L] = bg.voffset;
     return;
   }
   if(!mmx.cart || wsExt <= 0) return;
