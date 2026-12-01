@@ -272,6 +272,31 @@ auto PPU::wsJudgeFrame() -> void {
 //with widescreen on, the frame is left out, so the backdrop runs on without a break (the 3D view itself
 //is drawn by the chip at its original width)
 auto PPU::wsFrameTiles() -> void {
+  //a layer two screens wide (512 pixels) with one half empty holds a single object in the other half,
+  //such as a boss drawn on a background layer (Demon's Crest). the side areas together are wider than
+  //the half off screen, so the object would show twice: once joined to the part in the picture, and once
+  //more on the other side. only the copy joined to the picture (or, off screen, the nearest) is shown
+  for(uint n : range(4)) {
+    wsObjectOn[n] = false;
+    auto& bg = wsBg(n);
+    if(!wsExt || bg.tileMode > TileMode::BPP8 || bg.tileSize || (bg.screenSize & 1) == 0) continue;
+    uint filled[2] = {};
+    for(uint ty : range(28)) {
+      uint my = ((bg.voffset >> 3) + ty) & 31;
+      for(uint half : range(2)) {
+        for(uint tx : range(32)) filled[half] += vram[(bg.screenAddress + half * 1024 + my * 32 + tx) & 0x7fff] != 0;
+      }
+    }
+    if((filled[0] == 0) == (filled[1] == 0)) continue;
+    int object = filled[0] ? 0 : 256;                 //where the object half is in the map
+    int h = bg.hoffset & 511;
+    int start = ((object - h) % 512 + 512) % 512;     //one copy, in 0..511
+    //(the copy joined to the picture: the one overlapping it. copies are 512 pixels apart, so one of
+    //them always overlaps the 256 pixel picture, unless both just touch its edges)
+    if(start > 256) start -= 512;
+    wsObjectOn[n] = true, wsObjectX[n] = start;
+  }
+
   for(auto& w : wsFrameWord) w = -1;
   if(!cartridge.has.SuperFX || !wsExt || wsMode7Seen) return;
   for(uint n : range(4)) {

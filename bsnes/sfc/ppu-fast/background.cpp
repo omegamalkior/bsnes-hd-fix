@@ -264,6 +264,13 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       if(outside) { x += 8; continue; }
     }
 
+    //(only one copy of a single object on a two screen wide layer, see wsFrameTiles)
+    if(ws > 0 && (x + 8 <= 0 || x >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode
+    && (x + 8 <= ppufast.wsObjectX[source] || x >= ppufast.wsObjectX[source] + 256)) {
+      x += 8;
+      continue;
+    }
+
     //(the frame a Super FX game draws around its 3D view, see wsFrameTiles)
     if(ppufast.wsFrameWord[source] >= 0 && x + 8 > 0 && x < 256 && (x < 16 || x + 8 > 240)
     && getTile(self, hoffset, voffset) == (uint)ppufast.wsFrameWord[source]) {
