@@ -164,10 +164,50 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   };
   const bool wsOldCheck = ws > 0 && !hires && !offsetPerTileMode && !self.mosaicEnable && !smwWide && !zeldaSides && !mmxSides
                        && !ppufast.smw.cart && ppufast.wsOldOn() && ppufast.wsLayer[source].foreign;
+  //offset per tile (Mode 2): games tilt or bend a layer by giving each column of the picture its own
+  //scroll position (Star Fox tilts its sky when banking). the table only covers the original picture;
+  //where its positions follow a straight line across the picture, the line is continued into the side
+  //areas, so the layer keeps lining up with the picture
+  bool tiltOn[2] = {false, false};
+  double tiltA[2] = {0, 0}, tiltB[2] = {0, 0};
+  if(offsetPerTileMode && io.bgMode == 2 && ws > 0 && !hires) {
+    uint validBit = 0x2000 << source;
+    for(uint k : range(2)) {
+      int vals[31];
+      bool all = true;
+      for(uint c = 0; c < 31 && all; c++) {
+        uint w = getTile(io.bg3, c * 8 + (io.bg3.hoffset & ~7), io.bg3.voffset + k * 8);
+        if(!(w & validBit)) { all = false; break; }
+        int v = w & 0x3ff;
+        if(c) {  //(positions wrap at 1024)
+          while(v - vals[c - 1] >= 512) v -= 1024;
+          while(v - vals[c - 1] < -512) v += 1024;
+        }
+        vals[c] = v;
+      }
+      if(!all) continue;
+      //least squares line over picture columns 1..31 (table entry c is used from column c + 1)
+      double sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for(uint c : range(31)) { double t = c + 1; sx += t, sy += vals[c], sxx += t * t, sxy += t * vals[c]; }
+      double b = (31 * sxy - sx * sy) / (31 * sxx - sx * sx), a = (sy - b * sx) / 31;
+      double worst = 0;
+      for(uint c : range(31)) worst = max(worst, fabs(vals[c] - (a + b * (c + 1))));
+      if(worst > 1.5) continue;
+      tiltOn[k] = true, tiltA[k] = a, tiltB[k] = b;
+    }
+  }
   while(x < xhi) {
     uint hoffset = x + hscroll;
     uint voffset = y + vscroll;
-    if(offsetPerTileMode) {
+    //(the first column of the picture has no table entry and is never tilted; Super FX games hide it
+    //behind their frame, so where the frame is left out (wsFrameTiles) it is tilted as well)
+    bool frameGone = ppufast.wsFrameWord[0] >= 0 || ppufast.wsFrameWord[1] >= 0 || ppufast.wsFrameWord[2] >= 0 || ppufast.wsFrameWord[3] >= 0;
+    if(offsetPerTileMode && (tiltOn[0] || tiltOn[1]) && (x + 8 <= 0 || x >= 256 || (frameGone && x + (int)(hscroll & 7) < 8))) {
+      int offsetX = x + (int)(hscroll & 7);
+      int t = offsetX >= 0 ? offsetX >> 3 : -((7 - offsetX) >> 3);
+      if(tiltOn[0]) hoffset = offsetX + ((int)lround(tiltA[0] + tiltB[0] * t) & ~7);
+      if(tiltOn[1]) voffset = y + (int)lround(tiltA[1] + tiltB[1] * t);
+    } else if(offsetPerTileMode) {
       uint validBit = 0x2000 << source;
       uint offsetX = x + (hscroll & 7);
       if(offsetX >= 8) {  //first column is exempt
@@ -202,6 +242,13 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     if(wsCheck && !zeldaSides && !mmxSides && (x + 8 <= 0 || x >= 256)
     && wsStale(self, hoffset, voffset, x + (int)hscroll, (int)(y + vscroll), hmask, vmask)) {
       x += 8;  //only tiles wholly in the side areas: the original picture is never changed
+      continue;
+    }
+
+    //(the frame a Super FX game draws around its 3D view, see wsFrameTiles)
+    if(ppufast.wsFrameWord[source] >= 0 && x + 8 > 0 && x < 256 && (x < 16 || x + 8 > 240)
+    && getTile(self, hoffset, voffset) == (uint)ppufast.wsFrameWord[source]) {
+      x += 8;
       continue;
     }
 

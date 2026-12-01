@@ -259,6 +259,50 @@ auto PPU::wsJudgeFrame() -> void {
   }
 }
 
+//Super FX games (Star Fox) draw their 3D view on a layer inside a frame of solid black tiles, two
+//columns wide on each side. the layers behind it (sky, mountains) are complete, and in widescreen they
+//go on beside the frame, so the frame stands as two black bars between the view and the side areas.
+//with widescreen on, the frame is left out, so the backdrop runs on without a break (the 3D view itself
+//is drawn by the chip at its original width)
+auto PPU::wsFrameTiles() -> void {
+  for(auto& w : wsFrameWord) w = -1;
+  if(!cartridge.has.SuperFX || !wsExt || wsMode7Seen) return;
+  for(uint n : range(4)) {
+    auto& bg = wsBg(n);
+    if(bg.tileMode > TileMode::BPP8 || bg.tileSize || (bg.hoffset & 7)) continue;
+    auto word = [&](uint px, uint py) -> uint16 {
+      uint mx = ((bg.hoffset + px) >> 3) & 63, my = ((bg.voffset + py) >> 3) & 63;
+      uint offset = (my & 31) << 5 | (mx & 31);
+      if(mx & 32 && bg.screenSize & 1) offset += 1024;
+      if(my & 32 && bg.screenSize & 2) offset += bg.screenSize & 1 ? 2048 : 1024;
+      return vram[(bg.screenAddress + offset) & 0x7fff];
+    };
+    int frame = -1;
+    uint rows = 0, inner = 0;
+    for(uint py = 24; py < 200; py += 8) {
+      uint16 w = word(0, py);
+      if(w != word(8, py) || w != word(240, py) || w != word(248, py)) continue;
+      if(frame < 0) frame = w;
+      if(w != frame) continue;
+      rows++;
+      inner += word(16, py) != w;
+    }
+    if(frame <= 0 || rows < 16 || inner * 2 < rows) continue;
+    //(a solid tile: every pixel the same colour)
+    uint bpp = 2 << bg.tileMode;
+    uint base = (bg.tiledataAddress + (frame & 1023) * 4 * bpp) & 0x7fff;
+    bool solid = true;
+    for(uint r : range(8)) {
+      for(uint p = 0; p < bpp / 2 && solid; p++) {
+        uint16 d = vram[(base + p * 8 + r) & 0x7fff];
+        uint16 d0 = vram[(base + p * 8) & 0x7fff];
+        if(d != d0 || ((d & 0xff) != 0 && (d & 0xff) != 0xff) || ((d >> 8) != 0 && (d >> 8) != 0xff)) solid = false;
+      }
+    }
+    if(solid) wsFrameWord[n] = frame;
+  }
+}
+
 auto PPU::wsMapWrite(uint address) -> void {
   address &= 0x7fff;
   if(!wsTag) {

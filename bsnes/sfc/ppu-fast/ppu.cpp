@@ -158,6 +158,7 @@ auto PPU::scanline() -> void {
     }
     wsCutFrame();
     wsJudgeFrame();
+    wsFrameTiles();
   }
 
   if(vcounter() > 0 && vcounter() < vdisp()) {
