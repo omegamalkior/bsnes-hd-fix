@@ -416,7 +416,9 @@ public:
   uint32 wsScrollFrames[4] = {};  //frames the layer was scrolled in since its screen began
   //the layer scrolls (follows a camera, or moves as a sky or water does): for a second or more in all
   //since its screen began. it stays so until the next screen (a sky stays when the player stops)
-  auto wsMoving(uint n) const -> bool { return wsScrollFrames[n] >= 60; }
+  //(in a Donkey Kong Country level whose layout is verified, a layer scrolled for 8 frames already moves: what
+  //scrolls there besides the level is its sky, sea or fog, which otherwise fills the sides a second late)
+  auto wsMoving(uint n) const -> bool { return wsScrollFrames[n] >= (mmx.dkc && mmx.on[mmx.dkcLayer] ? 8u : 60u); }
   bool wsSteady[4] = {};  //the layer has the same horizontal scroll on every line being rendered
   uint32 wsFrame = 1;
   auto wsReset() -> void;

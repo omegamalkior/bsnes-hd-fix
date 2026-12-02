@@ -44,6 +44,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //this screen while other lines of the layer are shifted now (a layer that slid in and came to rest
       //at 0 as a whole, such as credits text, is a still picture again), or when scrolled lines lie close
       //both above and below it, unlike a status bar's band)
+      bool scrollingLayer = false;
       bool lineScrolled = (self.hoffset & 255) || (this->y < 240 && ppufast.wsLineMoved[source][this->y]
                        && ppufast.wsOffLines[source] > 0);
       if(!lineScrolled && this->y < 240) {
@@ -57,11 +58,14 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       }
       if(oneScreenWide && lineScrolled && ppufast.wsMoving(source) && ppufast.wsEdgeLines[source] >= 16
       && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
-        oneScreenWide = false;
+        oneScreenWide = false, scrollingLayer = true;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
       if (levelData) {}
       else if (oneScreenWide) ws = 0;
+      //(a line of a scrolling one-screen layer that sits at 0 right now is still part of it, such as the
+      //still bands of Contra III's shaking city, not a fixed overlay)
+      else if (scrollingLayer) {}
       else if (wsConf == 15 && self.tileSize == 0 && self.hoffset == 0) ws = 0;
       else if (wsConf == 16 && self.tileSize == 0 && self.hoffset == 0 && self.voffset == 0) ws = 0;
     } else if(wsConf == 0
