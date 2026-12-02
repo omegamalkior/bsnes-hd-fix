@@ -62,6 +62,11 @@ auto PPU::wsCutFrame() -> void {
       int dh = (int)((h - wsCutH[n]) & 1023), dv = (int)((v - wsCutV[n]) & 1023);
       if(dh >= 512) dh -= 1024;
       if(dv >= 512) dv -= 1024;
+      //(on a map one screen (256 pixels) wide or high, a jump by a whole screen along it shows the same
+      //picture: a game may wrap the scroll of a one-screen pattern at 256, as Super Mario RPG's name
+      //screen does, and that is not a new screen. larger maps keep it: games warp by whole rooms there)
+      if(!(bg.screenSize & 1) && !bg.tileSize) dh = ((dh % 256) + 256 + 128) % 256 - 128;
+      if(!(bg.screenSize & 2) && !bg.tileSize) dv = ((dv % 256) + 256 + 128) % 256 - 128;
       //(a layer scrolled line by line, such as waves, jumps about every frame without changing screens)
       bool steady = true;
       int first = -1;
