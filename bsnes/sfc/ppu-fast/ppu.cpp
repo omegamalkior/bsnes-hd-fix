@@ -66,6 +66,7 @@ auto PPU::wsOverrideCandidate() const -> bool { if (smw.cart) return false; retu
 auto PPU::wsOverride() const -> bool { return mode7LineGroups.count < 1 && wsOverrideCandidate(); }
 auto PPU::wsBgCol() const -> bool { return configuration.hacks.ppu.mode7.wsBgCol == 2
                                             || configuration.hacks.ppu.mode7.wsBgCol == 1 && wsOverride(); }
+auto PPU::wsBackdropBlack() const -> bool { return wsBackdropCovered && configuration.hacks.ppu.mode7.wsBgCol == 1 && wsOldOn(); }
 auto PPU::wsMarker() const -> uint { return configuration.hacks.ppu.mode7.wsMarker; }
 auto PPU::wsMarkerAlpha() const -> uint { return configuration.hacks.ppu.mode7.wsMarkerAlpha; }
 auto PPU::deinterlace() const -> bool { return configuration.hacks.ppu.deinterlace; }
@@ -144,6 +145,9 @@ auto PPU::scanline() -> void {
     io.obj.rangeOver = false;
     smwFrame();
     zeldaFrame();
+    //(the world map is running while the game's interrupt vector in work RAM points at its handler)
+    ctWorldMap = ctCart && cpu.wram[0x500] == 0x5c && cpu.wram[0x501] == 0x5e && cpu.wram[0x502] == 0x01
+              && cpu.wram[0x503] == 0xc2;
     mmxFrame();
     wsFrame++;
     for(uint n : range(4)) {
@@ -166,6 +170,17 @@ auto PPU::scanline() -> void {
       wsScrolled[n] = false;
       wsEdgeLines[n] = 0;
       for(uint y : range(240)) wsEdgeLines[n] += wsEdgeSelf[n][y];
+    }
+    {
+      uint backdrop = 0, shownLines = 0;
+      for(uint y = 1; y < 225; y++) {
+        if(lines[y].io.displayDisable) continue;
+        shownLines++, backdrop += wsBackdropLine[y];
+      }
+      if(shownLines >= 200) {
+        wsCoveredFrames = backdrop <= 64 ? wsCoveredFrames + 1 : 0;
+        wsBackdropCovered = wsCoveredFrames >= 4;
+      }
     }
     wsCutFrame();
     wsJudgeFrame();
@@ -255,6 +270,8 @@ auto PPU::power(bool reset) -> void {
   frame = {};
   smwPower();
   zeldaPower();
+  ctCart = cartridge.rom.size() >= 0x10000 && !memcmp(cartridge.rom.data() + 0xffc0, "CHRONO TRIGGER", 14);
+  ctWorldMap = false;
   mmxPower();
   if(!wsLoading) wsReset(), wsWritesKnown = true;
 }

@@ -27,9 +27,19 @@ auto PPU::zeldaFrame() -> void {
   if(!smw.cart) for(uint y : range(240)) smw.maskL[y] = -4096, smw.maskR[y] = 4096;
   if(wsExt <= 0) return;
   auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
-  if(cpu.wram[0x10] == 0x07) return zeldaIndoors();
+  //(while a message or the menu is open the game is in its messaging mode, $0E, and keeps the mode it
+  //came from in $010C/$010D: the room or area is still on screen and is treated as before)
+  zelda.module = cpu.wram[0x10], zelda.submodule = cpu.wram[0x11];
+  if(zelda.module == 0x0e) zelda.module = cpu.wram[0x010c], zelda.submodule = cpu.wram[0x010d];
+  //(naming the player: the row of letters is a long strip the game scrolls behind a panel as wide as
+  //the picture, so nothing is drawn beyond the picture)
+  if(zelda.module == 0x04 && !smw.cart) {
+    for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
+    return;
+  }
+  if(zelda.module == 0x07) return zeldaIndoors();
   zelda.room = -1;
-  if(cpu.wram[0x10] != 0x09 || cpu.wram[0x11] != 0x00) return;  //overworld, nothing in progress
+  if(zelda.module != 0x09 || zelda.submodule != 0x00) return;  //overworld, nothing in progress
   if(io.bgMode != 1) return;
 
   //the area: the camera limits are its edges (the picture is 256x224)
@@ -97,7 +107,7 @@ auto PPU::zeldaIndoors() -> void {
   int room = r16(0xa0);
   if(room != zelda.room) zelda.room = room, zelda.roomScrollX = sx, zelda.roomMoved = false;
   if(sx != zelda.roomScrollX) zelda.roomMoved = true;
-  if(cpu.wram[0x11] != 0x00) return;  //(moving between rooms, opening a door: as usual)
+  if(zelda.submodule != 0x00) return;  //(moving between rooms, opening a door: as usual)
   bool half = cpu.wram[0xa6] == 0 && !zelda.roomMoved && !(sx & 255);
   int left = half ? sx : sx & ~511, right = left + (half ? 256 : 512);
   if(!half && sx + 256 > right) return;  //(the camera is not inside one room)

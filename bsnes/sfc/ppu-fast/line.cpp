@@ -258,7 +258,7 @@ auto PPU::Line::render(bool fieldID) -> void {
 
   uint xa =  (hd || ss) && ppu.interlace() && field() ? (256+2*ppu.widescreen())  * scale * scale / 2 : 0;
   uint xb = !(hd || ss) ? 256 : ppu.interlace() && !ppu.field() ? (256+2*ppu.widescreen()) * scale * scale / 2 : (256+2*ppu.widescreen()) * scale * scale;
-  if (hd && ppu.wsBgCol() && ppu.widescreen() > 0) {
+  if (hd && ppu.widescreen() > 0 && ppu.wsBgCol()) {
     for(uint x = xa; x < xb; x++) {
       int cx = (x % ((256+2*ppu.widescreen()) * scale)) - (ppu.widescreen() * scale);
       if (cx >= 0 && cx < (256 * scale)) {
@@ -305,6 +305,12 @@ auto PPU::Line::render(bool fieldID) -> void {
       ppufast.wsEdgeShown[n][this->y] = shown;
       ppufast.wsEdgeSelf[n][this->y] = self;
     }
+    uint backdrop = 0;
+    for(uint x : range(256)) {
+      uint p = (scaled ? x * rscale : x) + wss;
+      if(above[p].source == Source::COL && below[p].source == Source::COL) backdrop++;
+    }
+    ppufast.wsBackdropLine[this->y] = backdrop;
   }
 
   //TODO: move to own method
@@ -430,6 +436,10 @@ auto PPU::Line::render(bool fieldID) -> void {
                 (256 + 2 * ppu.widescreen())*scale*offset, ppu.widescreen());
   }
 
+  //(side areas where nothing but the backdrop colour would show are black while the picture itself shows
+  //none of it, see wsBackdropBlack. only the bare backdrop: where a layer is blended with it, it stays)
+  const bool bareBlack = hd && ppufast.widescreen() > 0 && ppufast.wsBackdropBlack();
+  auto bare = [&](int x) -> bool { return above[x].source == Source::COL && below[x].source == Source::COL; };
   uint curr = 0, prev = 0;
   if(fast) {
     const int lineWidth = 256 + 2 * ppufast.widescreen();
@@ -438,7 +448,8 @@ auto PPU::Line::render(bool fieldID) -> void {
     if(ppufast.smw.hud && this->y < 32) smwL = -4096, smwR = 65536;
     uint32* row = output;
     for(int i = 0; i < lineWidth; i++) {
-      uint32 color = (i < smwL || i >= smwR) ? 0 : pixel(i, above[i], below[i], ppu.widescreen(), 0, wsma, bgFixedColors[0]);
+      bool side = i < (int)ppufast.widescreen() || i >= (int)ppufast.widescreen() + 256;
+      uint32 color = (i < smwL || i >= smwR || (bareBlack && side && bare(i))) ? 0 : pixel(i, above[i], below[i], ppu.widescreen(), 0, wsma, bgFixedColors[0]);
       for(uint s = 0; s < outScale; s++) *output++ = color;
     }
     for(uint ySub = 1; ySub < outScale; ySub++) {
@@ -452,7 +463,8 @@ auto PPU::Line::render(bool fieldID) -> void {
       int smwR = (ppufast.smw.maskR[this->y] + (int)ppufast.widescreen()) * (int)scale;
       if(ppufast.smw.hud && this->y < 32) smwL = -4096, smwR = 65536;
       for(uint i : range((256 + 2 * ppufast.widescreen() ) * scale)) {
-        *output++ = ((int)i < smwL || (int)i >= smwR) ? 0 : pixel(x, above[x], below[x], ppu.widescreen(), wsm, wsma, bgFixedColors[ySub]);
+        bool side = i < ppufast.widescreen() * scale || i >= (ppufast.widescreen() + 256) * scale;
+        *output++ = ((int)i < smwL || (int)i >= smwR || (bareBlack && side && bare(x))) ? 0 : pixel(x, above[x], below[x], ppu.widescreen(), wsm, wsma, bgFixedColors[ySub]);
         x++;
       }
     }

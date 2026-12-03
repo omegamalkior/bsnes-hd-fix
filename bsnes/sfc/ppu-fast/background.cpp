@@ -32,7 +32,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       //auto: a layer whose map is only one screen (256 pixels) wide can only show its own other edge
       //again in the widescreen areas (repeated menu text, title screens), so it is not widened.
       //(wider maps are left alone: their wrap-around is what Mode 7 horizons and starfields rely on)
-      bool oneScreenWide = self.tileSize == 0 && !(self.screenSize & 1) && io.bgMode != 5 && io.bgMode != 6;
+      bool oneScreenWide = self.tileSize == 0 && !(self.screenSize & 1);
       //(but one the game scrolls sideways wraps around on screen by design, such as a sky or a sea in
       //bands moving at their own speeds, or rippling water: repeated it continues seamlessly. lines
       //left unscrolled, such as status bar text, stay as they are)
@@ -56,12 +56,35 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
         }
         lineScrolled = above && below;
       }
+      //(a level layer the game clips with a window at both edges of the picture is hiding the columns
+      //where it redraws the level as it scrolls, such as the rooms of Super Mario RPG, which live on a
+      //one-screen map: repeated, the room would show again beside itself. the third layer, a sky there,
+      //is left as it is)
+      auto windowMasks = [&](int x) -> bool {
+        auto& w = self.window;
+        bool one = (x >= (int)io.window.oneLeft && x <= (int)io.window.oneRight) ^ w.oneInvert;
+        bool two = (x >= (int)io.window.twoLeft && x <= (int)io.window.twoRight) ^ w.twoInvert;
+        if(w.oneEnable && !w.twoEnable) return one;
+        if(w.twoEnable && !w.oneEnable) return two;
+        if(!w.oneEnable) return false;
+        switch(w.mask) {
+        case 0: return one | two;
+        case 1: return one & two;
+        case 2: return one ^ two;
+        }
+        return !(one ^ two);
+      };
+      bool edgesClipped = self.aboveEnable && self.window.aboveEnable
+                       && windowMasks(0) && windowMasks(255) && !windowMasks(128);
+      if(edgesClipped && source <= Source::BG2) lineScrolled = false;
       if(oneScreenWide && lineScrolled && ppufast.wsPattern(source) && ppufast.wsEdgeLines[source] >= 16
       && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
         oneScreenWide = false, scrollingLayer = true;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
       if (levelData) {}
+      //(Chrono Trigger world map: the layers hold nothing real beyond the picture)
+      else if (ppufast.ctWorldMap && source <= Source::BG3) ws = 0;
       else if (oneScreenWide) ws = 0;
       //(a line of a scrolling one-screen layer that sits at 0 right now is still part of it, such as the
       //still bands of Contra III's shaking city, not a fixed overlay)

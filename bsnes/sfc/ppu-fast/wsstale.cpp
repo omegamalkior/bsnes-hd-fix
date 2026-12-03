@@ -173,9 +173,11 @@ auto PPU::wsJudgeFrame() -> void {
     static uint64 seen[1024];
     memory::fill<uint64>(seen, 1024);
     uint palettes = 0;  //palettes the picture's tiles use
+    uint32 pictureAge = ~0u;  //when the oldest tile inside the picture was written
     for(uint py = 0; py < 224; py += tile) for(uint px = 0; px < 256 + tile; px += tile) {
       if(!lineOwn(py)) continue;
       uint16 w = vram[wordAt(px, py)];
+      pictureAge = min(pictureAge, wsAge[wordAt(px, py)]);
       seen[w >> 6] |= 1ull << (w & 63);
       if(w) palettes |= 1 << (w >> 10 & 7);
     }
@@ -210,7 +212,11 @@ auto PPU::wsJudgeFrame() -> void {
     uint olds = 0;
     for(uint side : range(2)) {
       //all: every tile in the side area; old: only those not written since the screen began
-      uint all = 0, allKnown = 0, allUnseen = 0, old = 0, oldKnown = 0;
+      uint all = 0, allKnown = 0, allUnseen = 0, old = 0, oldKnown = 0, older = 0, olderKnown = 0;
+      //(the last bulk load of this map, if it wrote the whole picture: the screen being shown was loaded
+      //then, whether or not the camera cut. it can lie before the cut, as when a scene goes on in a level
+      //loaded earlier, or after it, as when a game loads its next room without moving the camera)
+      uint32 load = layer.loaded && pictureAge >= layer.loaded && layer.loaded != layer.scene ? layer.loaded : 0;
       uint cells = 0, zeros = 0;
       static uint64 counted[1024];
       memory::fill<uint64>(counted, 1024);
@@ -226,11 +232,22 @@ auto PPU::wsJudgeFrame() -> void {
           all++, allKnown += known;
           if(!(palettes >> (w >> 10 & 7) & 1)) allUnseen++;
           if(layer.scene && wsAge[a] < layer.scene) old++, oldKnown += known;
+          if(load && wsAge[a] < load) older++, olderKnown += known;
         }
       }
       //after a cut: leftovers of the screen before (only the tiles not written since are left out)
       uint8 mode = 0;
-      if(layer.scene && old && oldKnown * 100 < old * 45) mode = 1;
+      //(what was written before the load is judged by itself as well: the tiles since may continue the
+      //picture while those from before do not. Secret of Mana keeps a few columns of an earlier area at
+      //the far end of its map, The Lost Vikings 2 two columns it wrote just before loading the level.
+      //the later of the two moments is tried first: it leaves out more)
+      bool byScene = layer.scene && old && oldKnown * 100 < old * 45;
+      //(next to none of them shown in the picture: games also redraw the picture as a whole in the middle
+      //of a level and keep the scenery they streamed in beside it before, as Yoshi's Island and Mega Man X do)
+      bool byLoad = older >= 8 && olderKnown * 100 < older * 5;
+      layer.oldBefore[side] = layer.scene;
+      if(byLoad && (load > layer.scene || !byScene)) mode = 1, layer.oldBefore[side] = load;
+      else if(byScene) mode = 1;
       //at any time: what is plainly unrelated to the picture (garbage: map memory the game never wrote
       //for this layer, or uses for something else) -- tiles the picture does not show, many of them in
       //colours (palettes) the picture does not use at all. new scenery coming into view uses the level's
@@ -266,6 +283,26 @@ auto PPU::wsJudgeFrame() -> void {
         }
         bool still = !wsMoving(n) && all >= 16 && allKnown * 100 < all * 3 && contacts * 4 < max(edges, 1u);
         if(unrelated || incoherent || still) mode = 2;
+      }
+      //leftovers left out, and all that remains is a sliver right beside the picture (at most 32 pixels,
+      //with nothing further out): the margin a game's loader writes around a screen, never meant to be
+      //seen, which in a one-screen room holds copies of the room's own edge (The Lost Vikings 2 ship
+      //screen). a strip of scenery with black beyond it is no use either: the whole side is left out
+      //(a level being streamed grows past it as soon as the camera moves on)
+      if(mode == 1) {
+        bool sliver = true, any = false;
+        for(int c = 0; c * (int)tile < ext && sliver; c++) {
+          int px = side ? 256 + c * (int)tile : -(c + 1) * (int)tile;
+          bool fresh = false;
+          for(uint py = 0; py < 224 && !fresh; py += tile) {
+            if(!lineOwn(py)) continue;
+            uint a = wordAt(px, py);
+            if(vram[a] && wsAge[a] >= layer.oldBefore[side]) fresh = true;
+          }
+          if(fresh) any = true;
+          if(fresh && (c + 1) * (int)tile > 32) sliver = false;
+        }
+        if(sliver && any) mode = 2;
       }
       layer.foreignSide[side] = mode;
       //map word 0 (tile 0) is what map memory holds where nothing was written. most games keep tile 0
@@ -399,6 +436,9 @@ auto PPU::wsMapWrite(uint address) -> void {
       layer.v = v;
     }
     if(++layer.count == wsBulkWords) {
+      //(a load spread over a few frames is one load)
+      if(wsFrame - layer.loadedLast > 8) layer.loaded = wsFrame;
+      layer.loadedLast = wsFrame;
       //this batch turned out to be a bulk load: forget the tags written so far in it
       for(uint w : range(words)) {
         auto& tag = wsTag[(bg.screenAddress + w) & 0x7fff];
@@ -431,7 +471,7 @@ auto PPU::Line::wsOld(uint source, PPU::IO::Background& self, uint hoffset, uint
   uint offset = (tileY & 0x1f) << 5 | (tileX & 0x1f);
   if(tileX & 0x20) offset += screenX;
   if(tileY & 0x20) offset += screenY;
-  return ppufast.wsAge[(self.screenAddress + offset) & 0x7fff] < layer.scene;
+  return ppufast.wsAge[(self.screenAddress + offset) & 0x7fff] < layer.oldBefore[right];
 }
 
 //hoffset, voffset: position of the tile in the map (already wrapped to the map size).

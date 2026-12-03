@@ -38,6 +38,7 @@ struct PPU : PPUcounter {
   alwaysinline auto wsOverrideCandidate() const -> bool;
   alwaysinline auto wsOverride() const -> bool;
   alwaysinline auto wsBgCol() const -> bool;
+  auto wsBackdropBlack() const -> bool;
   alwaysinline auto wsMarker() const -> uint;
   alwaysinline auto wsMarkerAlpha() const -> uint;
   alwaysinline auto deinterlace() const -> bool;
@@ -348,8 +349,12 @@ public:
     int scrollX[2] = {}, scrollY[2] = {};
     int left = 0, top = 0, width = 0, height = 0;  //the area, in world pixels
     int room = -1, roomScrollX = 0;  //indoors: the room, and where its camera started
+    uint8 module = 0, submodule = 0;  //the game's mode (the one a message or menu was opened from)
     bool roomMoved = false;          //...the camera has moved sideways in it
   } zelda;
+  //Chrono Trigger: on the world map the game writes whole rows of its 512 pixel wide maps as the camera
+  //moves, but only the part around the picture holds scenery: the rest is whatever was in its buffer
+  bool ctCart = false, ctWorldMap = false;
   auto zeldaPower() -> void;
   auto zeldaIndoors() -> void;
 
@@ -400,6 +405,8 @@ public:
     //leftovers of earlier screens (wsstale.cpp, wsOld): the camera cutting to a new screen means
     //map words not written since belong to the screens before
     uint32 scene = 0;       //frame the current screen started being drawn (0: no cut seen)
+    uint32 loaded = 0, loadedLast = 0;  //frames the last bulk load of this map began and went on to
+    uint32 oldBefore[2] = {};   //per side area: map words written before this frame are the leftovers
     bool foreign = false;   //this frame, what is left over in the side areas does not look like the picture
     uint8 foreignSide[2] = {};  //per side area (left, right): 1 leftovers (old tiles), 2 garbage (all tiles)
     bool zeroSide[2] = {};      //per side area: map words 0 there are memory never written (see wsJudgeFrame)
@@ -458,6 +465,13 @@ public:
   //picture, or covered there only by sprites or by layers that go on into the side areas themselves
   bool wsEdgeShown[4][240];
   bool wsEdgeSelf[4][240];  //...was it itself what shows there
+  //the backdrop colour in the side areas. where no layer reaches, the side areas show the backdrop colour,
+  //which is right for a sky. but a game whose picture is covered completely never shows its backdrop
+  //colour, whatever it is set to (Donkey Kong Country 2's cabin: bright blue behind the room), so while
+  //the original picture shows none of it, the side areas are black where nothing is drawn
+  uint16 wsBackdropLine[240] = {};  //pixels of each line of the original picture showing the backdrop
+  uint wsCoveredFrames = 0;         //frames in a row the picture showed (next to) none
+  bool wsBackdropCovered = false;
   uint wsEdgeLines[4] = {};  //on how many lines of the last frame each layer itself showed at an edge
   uint16 wsCutH[4] = {}, wsCutV[4] = {};  //each layer's scroll at the start of the previous frame
   bool wsCutValid[4] = {};
