@@ -419,6 +419,19 @@ public:
   //(in a Donkey Kong Country level whose layout is verified, a layer scrolled for 8 frames already moves: what
   //scrolls there besides the level is its sky, sea or fog, which otherwise fills the sides a second late)
   auto wsMoving(uint n) const -> bool { return wsScrollFrames[n] >= (mmx.dkc && mmx.on[mmx.dkcLayer] ? 8u : 60u); }
+  //how far the layer as a whole has got from where it was when its screen began, in pixels: the average
+  //over the lines the game has moved of how far each is from where it began (within half a screen either
+  //way), at most so far on this screen. and how far its lines got from each other: how much further the
+  //lines are from where they began on average than the layer as a whole is
+  uint32 wsLineStart[4][240] = {};  //(each line's scroll before the game first moved it)
+  bool wsLineTouched[4][240] = {};
+  uint32 wsTravelled[4] = {}, wsTorn[4] = {};
+  //a one-screen layer scrolling as a pattern that wraps around (a sky, a sea, a scrolling backdrop): it
+  //moves, and is not a picture torn into lines that swing far either way while it stays where it is (the
+  //Prince of Persia title dissolving in waves). a sea rippling a few pixels or a city shaking stays one
+  auto wsPattern(uint n) const -> bool {
+    return wsMoving(n) && ((mmx.dkc && mmx.on[mmx.dkcLayer]) || wsTravelled[n] >= 32 || wsTorn[n] < 24);
+  }
   bool wsSteady[4] = {};  //the layer has the same horizontal scroll on every line being rendered
   uint32 wsFrame = 1;
   auto wsReset() -> void;

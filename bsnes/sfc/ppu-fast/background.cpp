@@ -56,7 +56,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
         }
         lineScrolled = above && below;
       }
-      if(oneScreenWide && lineScrolled && ppufast.wsMoving(source) && ppufast.wsEdgeLines[source] >= 16
+      if(oneScreenWide && lineScrolled && ppufast.wsPattern(source) && ppufast.wsEdgeLines[source] >= 16
       && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
         oneScreenWide = false, scrollingLayer = true;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)

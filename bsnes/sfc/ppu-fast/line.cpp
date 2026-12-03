@@ -94,7 +94,11 @@ auto PPU::Line::flush() -> void {
         const PPU::IO::Background* lb[4] = {&lio.bg1, &lio.bg2, &lio.bg3, &lio.bg4};
         for(uint n : range(4)) {
           uint32 scroll = (lb[n]->hoffset & 1023) | (lb[n]->voffset & 1023) << 10;
-          if(scroll != ppu.wsLineScroll[n][Line::start + y]) ppu.wsScrolled[n] = true;
+          if(scroll != ppu.wsLineScroll[n][Line::start + y]) {
+            ppu.wsScrolled[n] = true;
+            if(!ppu.wsLineTouched[n][Line::start + y]) ppu.wsLineStart[n][Line::start + y] = ppu.wsLineScroll[n][Line::start + y];
+            ppu.wsLineTouched[n][Line::start + y] = true;
+          }
           ppu.wsOffLines[n] += (bool)(scroll & 255) - (bool)(ppu.wsLineScroll[n][Line::start + y] & 255);
           ppu.wsLineScroll[n][Line::start + y] = scroll;
           if(lb[n]->hoffset & 255) ppu.wsLineMoved[n][Line::start + y] = true;

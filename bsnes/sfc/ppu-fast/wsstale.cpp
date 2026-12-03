@@ -33,6 +33,8 @@ auto PPU::wsReset() -> void {
   for(uint n : range(4)) for(uint y : range(240)) wsLineScroll[n][y] = 0;
   for(uint n : range(4)) wsOffLines[n] = 0;
   for(uint n : range(4)) wsScrolled[n] = false, wsScrollFrames[n] = 0;
+  for(uint n : range(4)) wsTravelled[n] = 0, wsTorn[n] = 0;
+  for(uint n : range(4)) for(uint y : range(240)) wsLineTouched[n][y] = false;
   for(uint n : range(4)) for(uint y : range(240)) wsLineMoved[n][y] = false;
 }
 
@@ -101,6 +103,8 @@ auto PPU::wsCutFrame() -> void {
       }
       if(cut) {
         wsScrollFrames[n] = 0;  //(scrolling before a new screen says nothing about it)
+        wsTravelled[n] = 0, wsTorn[n] = 0;
+        for(uint y : range(240)) wsLineTouched[n][y] = false;
         for(uint y : range(240)) wsLineMoved[n][y] = false;
         auto& layer = wsLayer[n];
         if(bg.screenAddress != layer.screenAddress || bg.screenSize != layer.screenSize) {

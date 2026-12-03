@@ -152,6 +152,17 @@ auto PPU::scanline() -> void {
     }
     for(uint n : range(4)) {
       if(wsScrolled[n]) wsScrollFrames[n]++;
+      if(wsScrolled[n]) {
+        int64 th = 0, tv = 0, lines = 0, apart = 0;
+        for(uint y : range(240)) if(wsLineTouched[n][y]) {
+          int dh = (int)(wsLineScroll[n][y] & 1023) - (int)(wsLineStart[n][y] & 1023);
+          int dv = (int)(wsLineScroll[n][y] >> 10) - (int)(wsLineStart[n][y] >> 10);
+          th += ((dh % 256) + 256 + 128) % 256 - 128, tv += ((dv % 256) + 256 + 128) % 256 - 128, lines++;
+          apart += abs(((dh % 256) + 256 + 128) % 256 - 128);
+        }
+        if(lines) wsTravelled[n] = max(wsTravelled[n], (uint32)max(abs(th), abs(tv)) / (uint32)lines);
+        if(lines) wsTorn[n] = max(wsTorn[n], (uint32)((apart - abs(th)) / lines));
+      }
       wsScrolled[n] = false;
       wsEdgeLines[n] = 0;
       for(uint y : range(240)) wsEdgeLines[n] += wsEdgeSelf[n][y];
