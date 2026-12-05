@@ -127,7 +127,8 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   //(Donkey Kong Country level ends: the view is moved, see dkcPan. the game's own picture then lies at
   //gx = x + lpan in 0..255, and everything decided by "inside the picture or beside it" goes by gx)
   const uint hscroll0 = hscroll;
-  const int lpan = ppufast.mmx.pan && source <= Source::BG4 && io.bgMode == 1 ? ppufast.dkcLayerPan(source, self.hoffset) : 0;
+  const int lpan = ppufast.mmx.pan && source <= Source::BG4 && io.bgMode == 1 ? ppufast.dkcLayerPan(source, self.hoffset)
+                 : ppufast.zelda.pan && source <= Source::BG2 ? ppufast.zelda.pan : 0;
   hscroll += lpan;
   uint vscroll = self.voffset;
   uint hmask = (width << self.tileSize << !!(self.screenSize & 1)) - 1;
@@ -342,7 +343,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
     int zeldaWord = -2;
     if(zeldaSides && (gx + 8 <= 0 || gx >= 256)) {
-      zeldaWord = ppufast.zeldaTile(source, x, (int)y);
+      zeldaWord = ppufast.zeldaTile(source, gx, (int)y);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the area: nothing there
     } else if(mmxSides && (gx + 8 <= 0 || gx >= 256)) {
       zeldaWord = ppufast.mmxLineWord(source, (int)hscroll + x, (int)(y + vscroll), gx < 0 ? -1 : 1);

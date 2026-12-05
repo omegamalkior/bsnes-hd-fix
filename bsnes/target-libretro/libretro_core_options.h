@@ -846,7 +846,7 @@ struct retro_core_option_definition option_defs_us[] = {
    {
       "bsnes_mode7_wsLevelEdge",
       "Widescreen - Start Levels at Their Edge",
-      "Donkey Kong Country 2 and 3. Where a level begins, the side area would show only the background before the level's first column. With this on, the view starts at the level's edge instead and shows more of the level to the right, then settles back to the usual centred view as the camera moves on. The game itself is unchanged; enemies and items further right than the game has brought in yet appear as the camera gets closer.",
+      "Donkey Kong Country 1, 2 and 3 and A Link to the Past. Where the camera stops at the edge of a level, area or room, one side area would show nothing (or only the background) beyond it. With this on, the view ends at the edge instead and shows that much more on the other side, then settles back to the usual centred view as the camera moves away. The game itself is unchanged; enemies and items further out than the game has brought in yet appear as the camera gets closer.",
       {
          { "ON",  "enabled"  },
          { "OFF", "disabled" },

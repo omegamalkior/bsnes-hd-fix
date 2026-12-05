@@ -74,8 +74,8 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     int smwX = ppufast.smw.cart ? ppufast.smwSpriteX(item.index, x, smwRecorded) : 0;
     const int smwWs = ppufast.widescreen();
     //(Donkey Kong Country level ends: sprites move with the view, the status display stays, see dkcPan)
-    const int dkcPan = ppufast.mmx.pan;
-    const int dkcX = dkcPan ? (x > 352 ? x - 512 : x) - (ppufast.dkcHud(item.index) ? 0 : dkcPan) : 0;
+    const int dkcPan = ppufast.mmx.pan + ppufast.zelda.pan;
+    const int dkcX = dkcPan ? (x > 352 ? x - 512 : x) - (ppufast.mmx.pan && ppufast.dkcHud(item.index) ? 0 : dkcPan) : 0;
 
     uint16 tiledataAddress = self.tiledataAddress;
     if(object.nameselect) tiledataAddress += 1 + self.nameselect << 12;
@@ -119,7 +119,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   ppu.io.obj.timeOver  |= tileCount > ppu.TileLimit;
 
   //Super Metroid: 1024 wide, offset by 384 (see above); anything else: 512 wide, wrapping
-  const bool wideLine = ppufast.smw.cart || ppufast.mmx.pan;
+  const bool wideLine = ppufast.smw.cart || ppufast.mmx.pan || ppufast.zelda.pan;
   const uint lineMask = wideLine ? 1023 : 511;
   uint8_t palette[1024] = {};//
   uint8_t priority[1024] = {};//

@@ -203,45 +203,50 @@ auto PPU::mmxFrame() -> void {
   }
 }
 
-//Donkey Kong Country 2 and 3: where a level begins, the widescreen view would show the nothing before
+//Donkey Kong Country 1, 2 and 3: where a level begins, the widescreen view would show the nothing before
 //it (only the background) beside the picture. there the view is moved right instead, so it starts at
 //the level's edge: by the width of a side area while the camera rests at the start, and less as the
 //camera moves on, until the view is centred on the picture again. the view moved this way stands still
 //until then, as a wider camera stopping at the level's edge would. nothing in the game changes: its
 //picture is only shown further left, with more of the level (from the level layout) to its right.
 //the status display (counters) stays where it is.
-//(not past the level's other end: a level narrower than the view stays centred)
+//the same is done at a level's end, the other way round; a level narrower than the view is centred in it
 auto PPU::dkcPan() -> void {
   uint L = mmx.dkcLayer;
   auto& bg = L == 0 ? io.bg1 : io.bg2;
   int ext = wsExt;
   bool dark = io.displayDisable || io.displayBrightness == 0;
-  if(mmx.dkc1 || ext <= 0 || !wsPanOn() || (!mmx.on[L] && (dark || !mmx.panHeld))) {
+  if(ext <= 0 || !wsPanOn() || (!mmx.on[L] && (dark || !mmx.panHeld))) {
     mmx.pan = 0, mmx.panHeld = false, mmx.panRated = false;
     return;
   }
   int sx = bg.hoffset;
+  const int far = 1 << 20;
   if(mmx.on[L]) {
-    //where the level begins: the first column with anything in it, when that lies within reach of the
-    //view (a gap further into a level is not its beginning), and where it ends: the first column without
-    //anything after that. both are places in the level, so the view derived from them moves only as the
-    //camera does
+    //where the level begins and ends, when within reach of the view: its first column with anything in
+    //it (a gap further into a level is not its beginning), and the first column after the picture from
+    //which nothing more follows for the width of a view (a gap is not its end). both are places in the
+    //level, so the view derived from them moves only as the camera does
     auto column = [&](int wx) { return dkcWord(wx, 0) >= 0; };
     int left = 0;
     while(left < sx + 256 && !column(left)) left += 32;
-    int right = left;
-    if(left > sx - ext && left <= sx + 32) {
-      while(right < left + 256 + 3 * ext && column(right)) right += 32;
-      if(column(right)) right += 4 * ext;  //(the level goes on beyond the view)
-    } else {
-      left = sx - 2 * ext, right = sx + 256 + 4 * ext;  //(the beginning is out of the view's reach)
-    }
+    if(left <= sx - 2 * ext || left > sx + 32) left = -far;
+    int right = (sx + 128) & ~31;
+    while(right < sx + 256 + 2 * ext && column(right)) right += 32;
+    if(column(right) || !column((sx + 128) & ~31)) right = far;
+    for(int wx = right + 32; right != far && wx < right + 256 + 2 * ext; wx += 32) if(column(wx)) right = far;
     mmx.panLeft = left, mmx.panRight = right, mmx.panHeld = true;
   }
   mmx.panSx = sx;
-  int pan = mmx.panLeft + ext - sx;
-  pan = min(pan, mmx.panRight - (sx + 256 + ext));
-  mmx.pan = max(0, min(ext, pan));
+  //how far the view would show past each end (past the left end: move it right; past the right end:
+  //move it left). a level narrower than the view is centred in it
+  bool known[2] = {mmx.panLeft != -far, mmx.panRight != far};
+  int over[2] = {mmx.panLeft + ext - sx, sx + 256 + ext - mmx.panRight};
+  int pan = 0;
+  if(known[0] && known[1] && over[0] + over[1] > 0) pan = (over[0] - over[1]) / 2;
+  else if(known[0] && over[0] > 0) pan = over[0];
+  else if(known[1] && over[1] > 0) pan = -over[1];
+  mmx.pan = max(-ext, min(ext, pan));
   if(!mmx.pan) { mmx.panRated = false; return; }
   //the other layers: one the game scrolls at a fixed rate of the level layer's position (rigging in front
   //of a ship at 5/4, far mountains at 1/4) is moved at that rate, so it stays in step with the level;
@@ -254,7 +259,7 @@ auto PPU::dkcPan() -> void {
     auto follows = [&](int rate) { return rate > 0 && rate <= 32 && wsSteady[n] && abs(h * 16 - rate * sx) <= 24; };
     if(!mmx.panRated) {
       int rate = sx >= 64 ? (h * 16 + sx / 2) / sx : 0;
-      mmx.panRate[n] = follows(rate) ? rate : 0;
+      mmx.panRate[n] = !(rate & 3) && follows(rate) ? rate : 0;  //(quarters only: other rates are chance)
     } else if(mmx.panRate[n] && !follows(mmx.panRate[n])) {
       mmx.panRate[n] = 0;
     }
@@ -277,8 +282,18 @@ auto PPU::dkcLayerPan(uint n, int hoffset) const -> int {
 auto PPU::dkcHud(uint index) const -> bool {
   for(uint n = 0; n <= index; n++) {
     const auto& o = objects[n];
-    bool hud = o.priority == 3 && ((o.palette == 0 && o.character >= 204 && o.character <= 239)
-                                || (o.palette == 1 && o.character >= 192 && o.character <= 203));
+    bool hud;
+    if(mmx.dkc1) {
+      //(Donkey Kong Country: digits in two rows of its own, and the banana, which is also the one lying
+      //about in the level: only at the counter's place)
+      bool digit = o.palette == 0 && !o.size && ((o.character >= 102 && o.character <= 111) || (o.character >= 118 && o.character <= 127));
+      bool banana = o.palette == 0 && o.size && o.character >= 224 && o.character <= 239 && o.x <= 40 && o.y <= 24;
+      bool lives = o.palette == 1 && o.character >= 192 && o.character <= 203 && o.x >= 184 && o.x < 256 && o.y <= 40;
+      hud = o.priority == 3 && (digit || banana || lives);
+    } else {
+      hud = o.priority == 3 && ((o.palette == 0 && o.character >= 204 && o.character <= 239)
+                             || (o.palette == 1 && o.character >= 192 && o.character <= 203));
+    }
     if(!hud) return false;
   }
   return true;

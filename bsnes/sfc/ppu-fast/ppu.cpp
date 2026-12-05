@@ -146,6 +146,7 @@ auto PPU::scanline() -> void {
     io.obj.rangeOver = false;
     smwFrame();
     zeldaFrame();
+    zeldaPan();
     //(the world map is running while the game's interrupt vector in work RAM points at its handler)
     ctWorldMap = ctCart && cpu.wram[0x500] == 0x5c && cpu.wram[0x501] == 0x5e && cpu.wram[0x502] == 0x01
               && cpu.wram[0x503] == 0xc2;

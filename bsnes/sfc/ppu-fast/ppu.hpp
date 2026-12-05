@@ -352,7 +352,9 @@ public:
     int room = -1, roomScrollX = 0;  //indoors: the room, and where its camera started
     uint8 module = 0, submodule = 0;  //the game's mode (the one a message or menu was opened from)
     bool roomMoved = false;          //...the camera has moved sideways in it
+    int pan = 0;                     //pixels the view is moved right, so it does not show past the area or room (zeldaPan)
   } zelda;
+  auto zeldaPan() -> void;
   //Chrono Trigger: on the world map the game writes whole rows of its 512 pixel wide maps as the camera
   //moves, but only the part around the picture holds scenery: the rest is whatever was in its buffer
   bool ctCart = false, ctWorldMap = false;
@@ -387,7 +389,7 @@ public:
   auto dkcLayerPan(uint n, int hoffset) const -> int;
   auto dkcHud(uint index) const -> bool;
   //how far the view is moved sideways (Super Metroid rooms, Donkey Kong Country level ends)
-  auto wsPan() const -> int { return smw.pan + mmx.pan; }
+  auto wsPan() const -> int { return smw.pan + mmx.pan + zelda.pan; }
   auto dkcWord(int wx, int wy) const -> int;
   auto mmxPower() -> void;
   auto mmxFrame() -> void;

@@ -115,6 +115,28 @@ auto PPU::zeldaIndoors() -> void {
   for(uint y : range(240)) smw.maskL[y] = left - sx, smw.maskR[y] = right - sx;
 }
 
+//where the camera stops at the edge of an area or a room, one side area would be black beyond it. the
+//view is moved sideways instead, so it ends at the edge and shows that much more on the other side
+//(from the area data, or the room in video memory); an area or room narrower than the view is centred.
+//as the camera moves away from the edge the view stands still until it is centred on the picture again.
+//the status display (the third layer) stays where it is. when the edges change at once (entering or
+//leaving, a scrolling transition) the view slides over, or changes while the screen is dark
+auto PPU::zeldaPan() -> void {
+  if(!zelda.cart || smw.cart) return;
+  int ext = wsExt, target = 0;
+  int l = smw.maskL[100], r = smw.maskR[100];
+  if(ext > 0 && wsPanOn() && l > -2048 && r < 2048 && r > l) {
+    int over[2] = {l + ext, 256 + ext - r};  //(how far the view shows past each edge)
+    if(over[0] + over[1] > 0) target = (over[0] - over[1]) / 2;
+    else if(over[0] > 0) target = over[0];
+    else if(over[1] > 0) target = -over[1];
+    target = max(-ext, min(ext, target));
+  }
+  if(io.displayDisable || io.displayBrightness == 0) zelda.pan = target;
+  else zelda.pan += max(-8, min(8, target - zelda.pan));
+  if(zelda.pan && l > -2048) for(uint y : range(240)) smw.maskL[y] -= zelda.pan, smw.maskR[y] -= zelda.pan;
+}
+
 //the tilemap word for a tile in the side areas: -1 = nothing there (beyond the edges of the area)
 auto PPU::zeldaTile(uint n, int x, int y) const -> int {
   int wx = zelda.scrollX[n] + x, wy = zelda.scrollY[n] + y;

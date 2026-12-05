@@ -674,6 +674,21 @@ auto Program::loadSuperFamicom(string location) -> bool
 	auto heuristics = Heuristics::SuperFamicom(rom, location);
 	auto sha256 = Hash::SHA256(rom).digest();
 
+	//widescreen ROM patches: their setting overrides are built in, so a patched game is set up
+	//right without its .bso file next to it (a .bso file still wins). Only the widescreen keys are
+	//kept; display keys (overscan, pixel aspect, Mode 7 scale) stay as the user set them.
+	if(!rso) {
+		const char* builtin = nullptr;
+		//Super Metroid widescreen patch v0.3.01 by ocesse (16:9)
+		if(sha256 == "f96667c8324e1aeaa1e1a89452a41cec7ab65c7526461d904a655dff2514f7e1") builtin = "w1 W1609 s1 b2 B1 c2032 C2 i0 m0 O200 S2 l1";
+		//Secret of Mana widescreen hack v1.2 by tidyhf (16:9)
+		if(sha256 == "014dd24b9127dea2b95d33102d5458bf90f6ca7f1b14f61cf6ef5a07e6755c76") builtin = "w1 W1609 s1 b3 B3 c3 C3 m0";
+		//Super Mario World widescreen v1.11 by Vitor Vilela: widescreen and extrawide
+		if(sha256 == "5a4360edeebc5c61ddae2110024167de8ae053afb45df546b4275f2257df5200") builtin = "w1 s1 W48 S2 i0 b1 B1 c1";
+		if(sha256 == "091929e828d88d13ce127bdfb2f97acb8a9f63fbec7f3d548b421c0859cd29a6") builtin = "w1 s1 W64 S2 i0 b1 B1 c1";
+		if(builtin) for(const char* p = builtin; *p; p++) rso.append((uint8_t)*p);
+	}
+
 	superFamicom.title = heuristics.title();
 	superFamicom.region = heuristics.videoRegion();
 	superFamicom.manifest = heuristics.manifest();
