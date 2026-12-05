@@ -124,6 +124,11 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
   uint hscroll = self.hoffset;
   if(ppufast.smw.pan && !(source == Source::BG3 && (ppufast.smw.box || (ppufast.smw.hud && this->y < 32)))) hscroll += ppufast.smw.pan;
+  //(Donkey Kong Country level ends: the view is moved, see dkcPan. the game's own picture then lies at
+  //gx = x + lpan in 0..255, and everything decided by "inside the picture or beside it" goes by gx)
+  const uint hscroll0 = hscroll;
+  const int lpan = ppufast.mmx.pan && source <= Source::BG4 && io.bgMode == 1 ? ppufast.dkcLayerPan(source, self.hoffset) : 0;
+  hscroll += lpan;
   uint vscroll = self.voffset;
   uint hmask = (width << self.tileSize << !!(self.screenSize & 1)) - 1;
   uint vmask = (width << self.tileSize << !!(self.screenSize & 2)) - 1;
@@ -165,9 +170,9 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
                && !self.mosaicEnable && !self.tileSize;
   if(mmxSides) {
     uint wrong = 0;
-    for(int cx = -(int)(hscroll & 7); cx < 256; cx += 8) {
-      int word = ppufast.mmxLineWord(source, (int)hscroll + cx, (int)(y + vscroll), 0);
-      if(word < 0 || (uint)word != getTile(self, (cx + hscroll) & hmask, (y + vscroll) & vmask)) wrong++;
+    for(int cx = -(int)(hscroll0 & 7); cx < 256; cx += 8) {
+      int word = ppufast.mmxLineWord(source, (int)hscroll0 + cx, (int)(y + vscroll), 0);
+      if(word < 0 || (uint)word != getTile(self, (cx + hscroll0) & hmask, (y + vscroll) & vmask)) wrong++;
     }
     mmxSides = wrong <= 1;
   }
@@ -242,6 +247,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
   }
   while(x < xhi) {
+    const int gx = x + lpan;
     uint hoffset = x + hscroll;
     uint voffset = y + vscroll;
     //(the first column of the picture has no table entry and is never tilted; Super FX games hide it
@@ -279,12 +285,12 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     hoffset &= hmask;
     voffset &= vmask;
 
-    if(wsOldCheck && (x + 8 <= 0 || x >= 256) && wsOld(source, self, hoffset, voffset, wsOldRight(x, hmask))) {
+    if(wsOldCheck && (gx + 8 <= 0 || gx >= 256) && wsOld(source, self, hoffset, voffset, wsOldRight(gx, hmask))) {
       x += 8;  //left over from an earlier screen (wsstale.cpp)
       continue;
     }
 
-    if(wsCheck && !zeldaSides && !mmxSides && (x + 8 <= 0 || x >= 256)
+    if(wsCheck && !zeldaSides && !mmxSides && (gx + 8 <= 0 || gx >= 256)
     && wsStale(self, hoffset, voffset, x + (int)hscroll, (int)(y + vscroll), hmask, vmask)) {
       x += 8;  //only tiles wholly in the side areas: the original picture is never changed
       continue;
@@ -292,7 +298,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
 
     //(never written map memory, see wsJudgeFrame. where another layer's map was never written at all,
     //its room or level has ended, and this layer is left out as well)
-    if(ws > 0 && (x + 8 <= 0 || x >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn() && !levelLayer) {
+    if(ws > 0 && (gx + 8 <= 0 || gx >= 256) && !hires && !offsetPerTileMode && ppufast.wsOldOn() && !levelLayer) {
       bool outside = false;
       for(uint n = 0; n < 4 && !outside; n++) {
         const auto& layer = ppufast.wsLayer[n];
@@ -302,7 +308,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
         if(n != source && (!(other.aboveEnable || other.belowEnable) || !wsWide[n] || !ppufast.wsWritesKnown || !ppufast.wsAge)) continue;
         uint ohmask = (width << other.tileSize << !!(other.screenSize & 1)) - 1;
         uint ovmask = (width << other.tileSize << !!(other.screenSize & 2)) - 1;
-        if(!layer.zeroSide[wsOldRight(x, ohmask)]) continue;
+        if(!layer.zeroSide[wsOldRight(gx, ohmask)]) continue;
         uint ox = n == source ? hoffset : ((uint)(x + 4) + other.hoffset) & ohmask;
         uint oy = n == source ? voffset : (y + other.voffset) & ovmask;
         if(getTile(other, ox, oy)) continue;
@@ -320,7 +326,7 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
 
     //(only one copy of a single object on a two screen wide layer, see wsFrameTiles)
-    if(ws > 0 && (x + 8 <= 0 || x >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode && !levelLayer
+    if(ws > 0 && (gx + 8 <= 0 || gx >= 256) && ppufast.wsObjectOn[source] && !hires && !offsetPerTileMode && !levelLayer
     && self.screenAddress == ppufast.wsObjectMap[source] && self.hoffset == ppufast.wsObjectH[source]
     && (x + 8 <= ppufast.wsObjectX[source] || x >= ppufast.wsObjectX[source] + 256)) {
       x += 8;
@@ -335,11 +341,11 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
     }
 
     int zeldaWord = -2;
-    if(zeldaSides && (x + 8 <= 0 || x >= 256)) {
+    if(zeldaSides && (gx + 8 <= 0 || gx >= 256)) {
       zeldaWord = ppufast.zeldaTile(source, x, (int)y);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the area: nothing there
-    } else if(mmxSides && (x + 8 <= 0 || x >= 256)) {
-      zeldaWord = ppufast.mmxLineWord(source, (int)hscroll + x, (int)(y + vscroll), x < 0 ? -1 : 1);
+    } else if(mmxSides && (gx + 8 <= 0 || gx >= 256)) {
+      zeldaWord = ppufast.mmxLineWord(source, (int)hscroll + x, (int)(y + vscroll), gx < 0 ? -1 : 1);
       if(zeldaWord < 0) { x += 8; continue; }  //beyond the edge of the stage
     }
 

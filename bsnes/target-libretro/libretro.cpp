@@ -660,6 +660,12 @@ static bool update_variables() // returns whether video dimensions have changed 
 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
 		emulator->configure("Hacks/PPU/Mode7/WsNoRepeat", strcmp(var.value, "ON") == 0);
 
+	var.key = "bsnes_mode7_wsLevelEdge";
+	var.value = NULL;
+
+	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var))
+		emulator->configure("Hacks/PPU/Mode7/WsLevelEdge", strcmp(var.value, "OFF") != 0);
+
 	var.key = "bsnes_mode7_wsOld";
 	var.value = NULL;
 

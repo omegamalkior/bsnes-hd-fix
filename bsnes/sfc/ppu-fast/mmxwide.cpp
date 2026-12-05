@@ -142,7 +142,7 @@ auto PPU::mmxFrame() -> void {
     //(only the main layer, BG1 (Country 3: BG2), holds the level; checked against the picture every frame)
     uint L = mmx.dkcLayer;
     auto& bg = L == 0 ? io.bg1 : io.bg2;
-    if(wsExt <= 0 || io.bgMode != 1 || bg.tileMode == TileMode::Inactive || bg.tileSize) return;
+    if(wsExt <= 0 || io.bgMode != 1 || bg.tileMode == TileMode::Inactive || bg.tileSize) { dkcPan(); return; }
     uint checked, wrong, varied;
     //(the game draws a strip over the top row of the level at times: up to two rows may differ, and each
     //line is checked again on its own when drawn, see background.cpp)
@@ -150,7 +150,7 @@ auto PPU::mmxFrame() -> void {
     mmxCheck(L, 0, 1, checked, wrong, varied);
     if(!good() && !mmx.dkc1) {
       //another level: the blocks start right after its layout. search (not every frame)
-      if(mmx.retry[L]) { mmx.retry[L]--; return; }
+      if(mmx.retry[L]) { mmx.retry[L]--; dkcPan(); return; }
       uint table = mmx.dkcTable;
       bool found = false;
       for(mmx.dkcTable = 0x10040; mmx.dkcTable < 0x1f000 && !found; mmx.dkcTable += 0x20) {
@@ -160,11 +160,14 @@ auto PPU::mmxFrame() -> void {
         if(good()) found = true;
       }
       if(found) mmx.dkcTable -= 0x20;
-      else { mmx.dkcTable = table; mmx.retry[L] = 30; return; }
+      //(while the screen is dark or fading a level is being set up: look again at once, so it is found
+      //before it can be seen)
+      else { mmx.dkcTable = table; mmx.retry[L] = io.displayDisable || io.displayBrightness < 15 ? 0 : 30; dkcPan(); return; }
     }
-    if(!good()) return;
+    if(!good()) { dkcPan(); return; }
     mmx.on[L] = true;
     mmx.scrollX[L] = bg.hoffset, mmx.scrollY[L] = bg.voffset;
+    dkcPan();
     return;
   }
   if(!mmx.cart || wsExt <= 0) return;
@@ -198,6 +201,87 @@ auto PPU::mmxFrame() -> void {
     mmx.on[n] = true;
     mmx.scrollX[n] = bg.hoffset, mmx.scrollY[n] = bg.voffset;
   }
+}
+
+//Donkey Kong Country 2 and 3: where a level begins, the widescreen view would show the nothing before
+//it (only the background) beside the picture. there the view is moved right instead, so it starts at
+//the level's edge: by the width of a side area while the camera rests at the start, and less as the
+//camera moves on, until the view is centred on the picture again. the view moved this way stands still
+//until then, as a wider camera stopping at the level's edge would. nothing in the game changes: its
+//picture is only shown further left, with more of the level (from the level layout) to its right.
+//the status display (counters) stays where it is.
+//(not past the level's other end: a level narrower than the view stays centred)
+auto PPU::dkcPan() -> void {
+  uint L = mmx.dkcLayer;
+  auto& bg = L == 0 ? io.bg1 : io.bg2;
+  int ext = wsExt;
+  bool dark = io.displayDisable || io.displayBrightness == 0;
+  if(mmx.dkc1 || ext <= 0 || !wsPanOn() || (!mmx.on[L] && (dark || !mmx.panHeld))) {
+    mmx.pan = 0, mmx.panHeld = false, mmx.panRated = false;
+    return;
+  }
+  int sx = bg.hoffset;
+  if(mmx.on[L]) {
+    //where the level begins: the first column with anything in it, when that lies within reach of the
+    //view (a gap further into a level is not its beginning), and where it ends: the first column without
+    //anything after that. both are places in the level, so the view derived from them moves only as the
+    //camera does
+    auto column = [&](int wx) { return dkcWord(wx, 0) >= 0; };
+    int left = 0;
+    while(left < sx + 256 && !column(left)) left += 32;
+    int right = left;
+    if(left > sx - ext && left <= sx + 32) {
+      while(right < left + 256 + 3 * ext && column(right)) right += 32;
+      if(column(right)) right += 4 * ext;  //(the level goes on beyond the view)
+    } else {
+      left = sx - 2 * ext, right = sx + 256 + 4 * ext;  //(the beginning is out of the view's reach)
+    }
+    mmx.panLeft = left, mmx.panRight = right, mmx.panHeld = true;
+  }
+  mmx.panSx = sx;
+  int pan = mmx.panLeft + ext - sx;
+  pan = min(pan, mmx.panRight - (sx + 256 + ext));
+  mmx.pan = max(0, min(ext, pan));
+  if(!mmx.pan) { mmx.panRated = false; return; }
+  //the other layers: one the game scrolls at a fixed rate of the level layer's position (rigging in front
+  //of a ship at 5/4, far mountains at 1/4) is moved at that rate, so it stays in step with the level;
+  //layers scrolled otherwise (skies and seas in bands, drifting clouds) are left as they are.
+  //(decided once per stay at the level's edge, and dropped if the layer stops following the rate)
+  for(uint n : range(4)) {
+    if(n == L) { mmx.panRate[n] = 16; continue; }
+    auto& other = n == 0 ? io.bg1 : n == 1 ? io.bg2 : n == 2 ? io.bg3 : io.bg4;
+    int h = other.hoffset;
+    auto follows = [&](int rate) { return rate > 0 && rate <= 32 && wsSteady[n] && abs(h * 16 - rate * sx) <= 24; };
+    if(!mmx.panRated) {
+      int rate = sx >= 64 ? (h * 16 + sx / 2) / sx : 0;
+      mmx.panRate[n] = follows(rate) ? rate : 0;
+    } else if(mmx.panRate[n] && !follows(mmx.panRate[n])) {
+      mmx.panRate[n] = 0;
+    }
+  }
+  mmx.panRated = true;
+}
+
+//how far layer n is moved with the view on a line where its scroll position is hoffset
+auto PPU::dkcLayerPan(uint n, int hoffset) const -> int {
+  if(!mmx.pan || n > 3 || !mmx.panRate[n]) return 0;
+  if(mmx.panRate[n] == 16) return mmx.pan;
+  //(the position the game would give the layer with the camera where the view is, less the one it has)
+  int sx = mmx.panSx;
+  return ((sx + mmx.pan) * mmx.panRate[n] >> 4) - (sx * mmx.panRate[n] >> 4);
+}
+
+//sprites of the status display (the banana and lives counters) are the first the game draws, in front
+//of everything, from fixed places in the sprite graphics: digits and the banana in the last rows of the
+//second sheet, the lives sign before them
+auto PPU::dkcHud(uint index) const -> bool {
+  for(uint n = 0; n <= index; n++) {
+    const auto& o = objects[n];
+    bool hud = o.priority == 3 && ((o.palette == 0 && o.character >= 204 && o.character <= 239)
+                                || (o.palette == 1 && o.character >= 192 && o.character <= 203));
+    if(!hud) return false;
+  }
+  return true;
 }
 
 //the tilemap word at stage position (wx, wy) of layer n, for drawing (dir: side area, see mmxWord)

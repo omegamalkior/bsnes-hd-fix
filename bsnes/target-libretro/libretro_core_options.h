@@ -844,6 +844,16 @@ struct retro_core_option_definition option_defs_us[] = {
       "ON"
    },
    {
+      "bsnes_mode7_wsLevelEdge",
+      "Widescreen - Start Levels at Their Edge",
+      "Donkey Kong Country 2 and 3. Where a level begins, the side area would show only the background before the level's first column. With this on, the view starts at the level's edge instead and shows more of the level to the right, then settles back to the usual centred view as the camera moves on. The game itself is unchanged; enemies and items further right than the game has brought in yet appear as the camera gets closer.",
+      {
+         { "ON",  "enabled"  },
+         { "OFF", "disabled" },
+      },
+      "ON"
+   },
+   {
       "bsnes_mode7_wsNoRepeat",
       "Widescreen - Don't Repeat Map Edges",
       "Experimental. A background map is often only 512 pixels wide, and at 32:9 the picture is wider than that, so a level the game scrolls through wraps around and shows its other side again at the far edges. This leaves those parts black instead. Layers the game only scrolls (most skies and patterns) keep repeating, but some skies are rewritten as they scroll and get cut too (F-Zero). A Link to the Past does not need this: its overworld is drawn from the game's own data.",

@@ -73,6 +73,9 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     bool smwRecorded = false;
     int smwX = ppufast.smw.cart ? ppufast.smwSpriteX(item.index, x, smwRecorded) : 0;
     const int smwWs = ppufast.widescreen();
+    //(Donkey Kong Country level ends: sprites move with the view, the status display stays, see dkcPan)
+    const int dkcPan = ppufast.mmx.pan;
+    const int dkcX = dkcPan ? (x > 352 ? x - 512 : x) - (ppufast.dkcHud(item.index) ? 0 : dkcPan) : 0;
 
     uint16 tiledataAddress = self.tiledataAddress;
     if(object.nameselect) tiledataAddress += 1 + self.nameselect << 12;
@@ -81,11 +84,11 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
 
     for(uint tileX : range(tileWidth)) {
       uint objectX = x + (tileX << 3) & 511;
-      if(ppufast.smw.cart) {
+      if(ppufast.smw.cart || dkcPan) {
         //placed by true position: nothing wraps around to the other side of the picture
         //(tiles are kept 384 pixels to the right in the line buffer, room for up to 376 pixels on
         //each side of the original picture: 32:9 needs at most 272)
-        int tx = smwX + int(tileX << 3);
+        int tx = (dkcPan ? dkcX : smwX) + int(tileX << 3);
         if(tx <= -384 || tx >= 256 + 376) continue;
         objectX = tx + 384;
         if(ppufast.smw.level && (tx < 0 || tx >= 256) && tx > -8 - smwWs && tx < 256 + smwWs) {
@@ -116,7 +119,8 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
   ppu.io.obj.timeOver  |= tileCount > ppu.TileLimit;
 
   //Super Metroid: 1024 wide, offset by 384 (see above); anything else: 512 wide, wrapping
-  const uint lineMask = ppufast.smw.cart ? 1023 : 511;
+  const bool wideLine = ppufast.smw.cart || ppufast.mmx.pan;
+  const uint lineMask = wideLine ? 1023 : 511;
   uint8_t palette[1024] = {};//
   uint8_t priority[1024] = {};//
 
@@ -149,7 +153,7 @@ auto PPU::Line::renderObject(PPU::IO::Object& self) -> void {
     if(!priority[x]) continue;
     uint8 source = palette[x] < 192 ? Source::OBJ1 : Source::OBJ2;
     int xc = x;//
-    if(ppufast.smw.cart) xc -= 384;
+    if(wideLine) xc -= 384;
     else if(xc > 352) xc -= 512;
     if(xc < wsl || xc >= wsr || (wsobj == 3 && (xc < 0 || xc >= 256))) continue;
 

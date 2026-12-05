@@ -57,6 +57,7 @@ auto PPU::winXadHd(uint x, bool bel) const -> uint {
 auto PPU::wsNoRepeatOn() const -> bool { return configuration.hacks.ppu.mode7.wsNoRepeat; }
 auto PPU::wsOldOn() const -> bool { return configuration.hacks.ppu.mode7.wsOld; }
 auto PPU::wsStaleOn() const -> bool { return configuration.hacks.ppu.mode7.wsStale; }
+auto PPU::wsPanOn() const -> bool { return configuration.hacks.ppu.mode7.wsLevelEdge; }
 auto PPU::strwin() const -> bool { if (smw.cart) return false; return configuration.hacks.ppu.mode7.strwin; }
 auto PPU::vramExt(uint addr) const -> uint { return addr & configuration.hacks.ppu.mode7.vramExt; }
 auto PPU::bgGrad() const -> uint { return !hd() ? 0 : configuration.hacks.ppu.mode7.bgGrad; }

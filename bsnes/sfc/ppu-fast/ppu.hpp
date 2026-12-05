@@ -30,6 +30,7 @@ struct PPU : PPUcounter {
   alwaysinline auto strwin() const -> bool;
   alwaysinline auto wsNoRepeatOn() const -> bool;
   alwaysinline auto wsStaleOn() const -> bool;
+  alwaysinline auto wsPanOn() const -> bool;
   alwaysinline auto wsOldOn() const -> bool;
   alwaysinline auto vramExt(uint addr) const -> uint;
   alwaysinline auto bgGrad() const -> uint;
@@ -372,7 +373,21 @@ public:
     bool dkc1 = false;    //...Donkey Kong Country (its layouts are in the ROM)
     uint dkcLayer = 0;    //the layer that holds the level (Donkey Kong Country 3: BG2)
     uint dkcTable = 0x10000;  //where its block designs are in work RAM (the level layout ends there; found by search)
+    //Donkey Kong Country: at a level's left end the view is moved right, so the picture starts at the
+    //level's edge instead of showing the nothing before it (see mmxFrame)
+    int pan = 0;          //pixels the view is moved right this frame
+    bool panHeld = false; //the level's ends below are known (kept while the level cannot be confirmed for a moment)
+    int panLeft = 0;      //where the level begins (level position)
+    int panRight = 0;     //where it ends, as far as the view could reach
+    int panSx = 0;        //the level layer's scroll position the view was worked out from
+    int panRate[4] = {};  //how fast each layer scrolls compared with the level layer, in sixteenths (0: not moved)
+    bool panRated = false;
   } mmx;
+  auto dkcPan() -> void;
+  auto dkcLayerPan(uint n, int hoffset) const -> int;
+  auto dkcHud(uint index) const -> bool;
+  //how far the view is moved sideways (Super Metroid rooms, Donkey Kong Country level ends)
+  auto wsPan() const -> int { return smw.pan + mmx.pan; }
   auto dkcWord(int wx, int wy) const -> int;
   auto mmxPower() -> void;
   auto mmxFrame() -> void;

@@ -420,7 +420,7 @@ auto PPU::Line::render(bool fieldID) -> void {
       } else if (twoRight >= r) {
         twoRight = rw;
       } 
-      if(int smwPan = ppufast.smw.pan * (int)scale) {
+      if(int smwPan = ppufast.wsPan() * (int)scale) {
         if(oneLeft  != lw && oneLeft  != rw) oneLeft  -= smwPan;
         if(oneRight != lw && oneRight != rw) oneRight -= smwPan;
         if(twoLeft  != lw && twoLeft  != rw) twoLeft  -= smwPan;
