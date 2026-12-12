@@ -77,8 +77,19 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
       bool edgesClipped = self.aboveEnable && self.window.aboveEnable
                        && windowMasks(0) && windowMasks(255) && !windowMasks(128);
       if(edgesClipped && source <= Source::BG2) lineScrolled = false;
-      if(oneScreenWide && lineScrolled && ppufast.wsPattern(source) && ppufast.wsEdgeLines[source] >= 16
-      && this->y < 240 && ppufast.wsEdgeShown[source][this->y])
+      // DKC3 lakeside water uses a scrolling BG3 reflection blended with BG1.
+      // Both layers must extend together even before the level layout is verified.
+      // The main and sub screens swap roles below the reflection.
+      const bool lakeBlend = ppufast.mmx.dkc && ppufast.mmx.dkcLayer == 1 && io.bgMode == 1
+          && (source == Source::BG1 || source == Source::BG3) && io.col.blendMode
+          && ((io.bg1.belowEnable && io.bg3.aboveEnable) || (io.bg1.aboveEnable && io.bg3.belowEnable))
+          && io.bg1.screenAddress == 0x7000 && io.bg1.screenSize == 2
+          && io.bg2.screenAddress == 0x7800 && io.bg2.screenSize == 1
+          && io.bg3.screenAddress == 0x6c00 && io.bg3.screenSize == 0
+          && io.bg3.tiledataAddress == 0x6000;
+      if(oneScreenWide && lineScrolled && this->y < 240
+      && (lakeBlend || (ppufast.wsPattern(source) && ppufast.wsEdgeLines[source] >= 16
+                     && ppufast.wsEdgeShown[source][this->y])))
         oneScreenWide = false, scrollingLayer = true;
       //(a layer whose side areas come from verified level data is part of the level, wherever it is scrolled)
       bool levelData = source <= Source::BG2 && (ppufast.mmx.on[source] || ppufast.zelda.on[source]);
