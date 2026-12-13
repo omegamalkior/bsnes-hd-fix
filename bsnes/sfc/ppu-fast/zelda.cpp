@@ -23,7 +23,12 @@ auto PPU::zeldaPower() -> void {
 
 auto PPU::zeldaFrame() -> void {
   zelda.on[0] = zelda.on[1] = false;
-  if(!zelda.cart) return;
+  // The Shadow's Fall uses its own title and room layout. Only share the
+  // name-entry mask, leaving its area data and camera outside Zelda panning.
+  auto& shadowRom = cartridge.rom;
+  bool shadow = !zelda.cart && shadowRom.size() >= 0x80000
+             && !memcmp(shadowRom.data() + 0x7fc0, "The Shadow's Fall 2.1", 21);
+  if(!zelda.cart && !shadow) return;
   if(!smw.cart) for(uint y : range(240)) smw.maskL[y] = -4096, smw.maskR[y] = 4096;
   if(wsExt <= 0) return;
   auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
@@ -35,6 +40,15 @@ auto PPU::zeldaFrame() -> void {
   //the picture, so nothing is drawn beyond the picture)
   if(zelda.module == 0x04 && !smw.cart) {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
+    return;
+  }
+  if(shadow) {
+    // The starting house extends 16 pixels left of the native picture.
+    // Its next copy begins at x=496. Keep the entire first house and HUD.
+    if(!smw.cart && zelda.module == 0x07 && !zelda.submodule && r16(0xa0) == 0x0104
+    && !cpu.wram[0xa6] && io.bgMode == 1 && io.bg2.screenSize == 3 && !io.bg2.tileSize) {
+      for(uint y : range(240)) smw.maskL[y] = -16, smw.maskR[y] = 256;
+    }
     return;
   }
   if(zelda.module == 0x07) return zeldaIndoors();
