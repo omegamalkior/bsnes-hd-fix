@@ -18,19 +18,18 @@ auto PPU::zeldaPower() -> void {
   if(rom.size() < 0x80000) return;
   //LoROM header title
   const char* title = "THE LEGEND OF ZELDA";
-  zelda.cart = !memcmp(rom.data() + 0x7fc0, title, strlen(title));
+  zelda.shadow = !memcmp(rom.data() + 0x7fc0, "The Shadow's Fall 2.1", 21);
+  zelda.cart = zelda.shadow || !memcmp(rom.data() + 0x7fc0, title, strlen(title));
+  zelda.redux = zelda.cart && !zelda.shadow && rom.data()[0x7fde] == 0x9e && rom.data()[0x7fdf] == 0x9b;
+  if(zelda.shadow) zelda.tileBase = 0x1e8000;
 }
 
 auto PPU::zeldaFrame() -> void {
-  zelda.on[0] = zelda.on[1] = false;
-  // The Shadow's Fall uses its own title and room layout. Only share the
-  // name-entry mask, leaving its area data and camera outside Zelda panning.
-  auto& shadowRom = cartridge.rom;
-  bool shadow = !zelda.cart && shadowRom.size() >= 0x80000
-             && !memcmp(shadowRom.data() + 0x7fc0, "The Shadow's Fall 2.1", 21);
-  if(!zelda.cart && !shadow) return;
+  zelda.on[0] = zelda.on[1] = zelda.crossing = false;
+  if(!zelda.cart) return;
+  bool extended = zelda.shadow || zelda.redux;
   if(!smw.cart) for(uint y : range(240)) smw.maskL[y] = -4096, smw.maskR[y] = 4096;
-  if(wsExt <= 0) return;
+  if(wsExt <= 0) { zelda.oldLeft = -1; return; }
   auto r16 = [&](uint a) -> uint { return cpu.wram[a] | cpu.wram[a + 1] << 8; };
   //(while a message or the menu is open the game is in its messaging mode, $0E, and keeps the mode it
   //came from in $010C/$010D: the room or area is still on screen and is treated as before)
@@ -42,18 +41,27 @@ auto PPU::zeldaFrame() -> void {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
-  if(shadow) {
+  bool outdoors = zelda.module == 0x09 || (extended && (zelda.module == 0x10
+               || (zelda.module == 0x0f && !cpu.wram[0x1b])));
+  if(!outdoors || (zelda.module == 9 && !zelda.submodule)) zelda.oldLeft = -1;
+  bool leaving = extended && zelda.module == 0x0f && cpu.wram[0x1b];
+  if(zelda.shadow && !outdoors) {
     // The starting house extends 16 pixels left of the native picture.
     // Its next copy begins at x=496. Keep the entire first house and HUD.
-    if(!smw.cart && zelda.module == 0x07 && !zelda.submodule && r16(0xa0) == 0x0104
-    && !cpu.wram[0xa6] && io.bgMode == 1 && io.bg2.screenSize == 3 && !io.bg2.tileSize) {
+    if(!smw.cart && (leaving || (zelda.module == 0x07 && (!zelda.submodule || zelda.submodule == 0x0f))) && r16(0xa0) == 0x0104
+    && io.bg2.hoffset == 0x900 && io.bgMode == 1 && io.bg2.screenSize == 3 && !io.bg2.tileSize) {
       for(uint y : range(240)) smw.maskL[y] = -16, smw.maskR[y] = 256;
     }
     return;
   }
+  if((leaving || (zelda.redux && zelda.module == 0x07 && zelda.submodule == 0x0f))
+  && !smw.cart && r16(0xa0) == 0x0104) {
+    for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
+    return;
+  }
   if(zelda.module == 0x07) return zeldaIndoors();
   zelda.room = -1;
-  if(zelda.module != 0x09 || zelda.submodule != 0x00) return;  //overworld, nothing in progress
+  if(!outdoors || (!extended && zelda.submodule)) return;
   if(io.bgMode != 1) return;
 
   //the area: the camera limits are its edges (the picture is 256x224)
@@ -63,12 +71,36 @@ auto PPU::zeldaFrame() -> void {
   int areaH = bottom - top + 224 > 512 ? 1024 : 512;
   if(left & 511 || top & 511) return;
 
+  // During a horizontal scroll the map in WRAM already belongs to the
+  // destination. Keep the departing half until its final column has passed.
+  auto& layer = io.bg2;
+  if(extended && zelda.module == 9 && zelda.submodule > 0 && zelda.submodule <= 8
+  && zelda.oldLeft >= 0 && top == zelda.oldTop && areaW == 512 && areaH == 512
+  && (left == zelda.oldLeft || left == zelda.oldLeft + 512 || left == zelda.oldLeft - 512) && !smw.cart
+  && layer.screenSize == 3 && !layer.tileSize) {
+    int sx = layer.hoffset, sy = layer.voffset;
+    int dx = sx - zelda.oldLeft;
+    if(dx >= -256 && dx <= 512 && sy >= top && sy + 216 <= top + 512
+    && (dx <= 0 || dx >= 256)) {
+      int direction = dx <= 0 ? -1 : 1;
+      int edge = direction < 0 ? dx : dx - 512;
+      zelda.left = zelda.oldLeft + direction * 512;
+      zelda.top = top;
+      zelda.width = zelda.height = 512;
+      zelda.scrollX[1] = sx;
+      zelda.scrollY[1] = sy;
+      zelda.crossing = zelda.on[1] = true;
+      for(uint y : range(240)) smw.maskL[y] = edge, smw.maskR[y] = edge + 512;
+      return;
+    }
+  }
+
   const uint8_t* rom = cartridge.rom.data();
   auto blockTile = [&](uint wramBase, int wx, int wy) -> int {
     int rx = wx - left, ry = wy - top;
     if(rx < 0 || ry < 0 || rx >= areaW || ry >= areaH) return -1;
     uint block = r16(wramBase + ((ry >> 4) * 64 + (rx >> 4)) * 2);
-    uint a = 0x78000 + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
+    uint a = zelda.tileBase + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
     if(a + 1 >= cartridge.rom.size()) return -1;
     return rom[a] | rom[a + 1] << 8;
   };
@@ -104,6 +136,13 @@ auto PPU::zeldaFrame() -> void {
   //beyond the left and right edges of the area there is nothing: black, like outside the picture
   //(the main layer, BG2, sets where the area is on screen)
   if(zelda.on[1] && !smw.cart) {
+    if(extended && zelda.module == 9 && !zelda.submodule) {
+      if(areaW == 512 && areaH == 512 && (zelda.scrollX[1] == left || zelda.scrollX[1] == right)) {
+        memcpy(zelda.outgoing, &cpu.wram[0x2000], sizeof zelda.outgoing);
+        zelda.oldLeft = left;
+        zelda.oldTop = top;
+      }
+    }
     int l = left - zelda.scrollX[1], r = left + areaW - zelda.scrollX[1];
     for(uint y : range(240)) smw.maskL[y] = l, smw.maskR[y] = r;
   }
@@ -155,11 +194,14 @@ auto PPU::zeldaPan() -> void {
 auto PPU::zeldaTile(uint n, int x, int y) const -> int {
   int wx = zelda.scrollX[n] + x, wy = zelda.scrollY[n] + y;
   int rx = wx - zelda.left, ry = wy - zelda.top;
+  bool prior = zelda.crossing && n == 1 && wx >= zelda.oldLeft && wx < zelda.oldLeft + 512;
+  if(prior) rx = wx - zelda.oldLeft;
   if(rx < 0 || ry < 0 || rx >= zelda.width || ry >= zelda.height) return -1;
   const uint wramBase = n == 0 ? 0x4000 : 0x2000;
   uint a = wramBase + ((ry >> 4) * 64 + (rx >> 4)) * 2;
-  uint block = cpu.wram[a] | cpu.wram[a + 1] << 8;
-  uint r = 0x78000 + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
+  uint block = prior ? zelda.outgoing[a - 0x2000] | zelda.outgoing[a - 0x2000 + 1] << 8
+                     : cpu.wram[a] | cpu.wram[a + 1] << 8;
+  uint r = zelda.tileBase + (block & 0x1fff) * 8 + ((rx >> 3) & 1) * 2 + ((ry >> 3) & 1) * 4;
   if(r + 1 >= cartridge.rom.size()) return -1;
   return cartridge.rom.data()[r] | cartridge.rom.data()[r + 1] << 8;
 }
