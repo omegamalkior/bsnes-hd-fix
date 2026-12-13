@@ -222,10 +222,13 @@ auto PPU::refresh() -> void {
     //clear the areas of the screen that won't be rendered:
     //previous video frames may have drawn data here that would now be stale otherwise.
     if(!latch.overscan && pitch != frame.pitch && width != frame.width && height != frame.height) {
+      // The first HD frame after a load has a widescreen stride. Clearing
+      // its border at native pitch erases a band inside the picture.
+      const uint stride = (zelda.shadow || zelda.redux) ? pitch * hdScale() : 256 * hdScale() * hdScale();
       for(uint y : range(240)) {
         if(y >= 8 && y <= 230) continue;  //these scanlines are always rendered.
-        auto output = this->output + (!hd() ? (y * 1024 + (interlace() && field() ? 512 : 0)) : (y * 256 * hdScale() * hdScale()));
-        auto width = (!hd() ? (!hires() ? 256 : 512) : (256 * hdScale() * hdScale()));
+        auto output = this->output + (!hd() ? (y * 1024 + (interlace() && field() ? 512 : 0)) : y * stride);
+        auto width = (!hd() ? (!hires() ? 256 : 512) : stride);
         memory::fill<uint32>(output, width);
       }
     }

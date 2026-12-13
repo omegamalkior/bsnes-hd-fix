@@ -71,27 +71,58 @@ auto PPU::zeldaFrame() -> void {
   int areaH = bottom - top + 224 > 512 ? 1024 : 512;
   if(left & 511 || top & 511) return;
 
-  // During a horizontal scroll the map in WRAM already belongs to the
-  // destination. Keep the departing half until its final column has passed.
+  // A new area replaces the old map in WRAM before the scroll starts.
+  // Use the departing map only for coordinates that still belong to it.
   auto& layer = io.bg2;
-  if(extended && zelda.module == 9 && zelda.submodule > 0 && zelda.submodule <= 8
-  && zelda.oldLeft >= 0 && top == zelda.oldTop && areaW == 512 && areaH == 512
-  && (left == zelda.oldLeft || left == zelda.oldLeft + 512 || left == zelda.oldLeft - 512) && !smw.cart
-  && layer.screenSize == 3 && !layer.tileSize) {
+  bool scrolling = extended && zelda.module == 9 && zelda.submodule >= 1 && zelda.submodule <= 8;
+  if(scrolling && !smw.cart && layer.screenSize == 3 && !layer.tileSize) {
     int sx = layer.hoffset, sy = layer.voffset;
-    int dx = sx - zelda.oldLeft;
-    if(dx >= -256 && dx <= 512 && sy >= top && sy + 216 <= top + 512
-    && (dx <= 0 || dx >= 256)) {
-      int direction = dx <= 0 ? -1 : 1;
-      int edge = direction < 0 ? dx : dx - 512;
-      zelda.left = zelda.oldLeft + direction * 512;
-      zelda.top = top;
-      zelda.width = zelda.height = 512;
+    int direction = cpu.wram[0x410];
+    // Redux: north from Link's house to the larger castle area, or back.
+    // The two areas share a right edge but have different left edges.
+    int area = cpu.wram[0x8a];
+    bool north = direction == 8 && area == 27 && left == 2048 && top == 2560;
+    bool south = direction == 4 && area == 44 && left == 1536 && top == 1536;
+    if(zelda.redux && (north || south) && sx >= 2048 && sx <= 2304 && sy >= 2334 && sy <= 2560
+    && (zelda.oldLeft < 0 || (zelda.oldLeft == left && zelda.oldTop == top))) {
+      zelda.left = north ? 1536 : 2048;
+      zelda.top = north ? 1536 : 2560;
+      zelda.width = zelda.height = north ? 1024 : 512;
       zelda.scrollX[1] = sx;
       zelda.scrollY[1] = sy;
-      zelda.crossing = zelda.on[1] = true;
-      for(uint y : range(240)) smw.maskL[y] = edge, smw.maskR[y] = edge + 512;
-      return;
+      zelda.on[1] = zelda.crossing = zelda.oldLeft >= 0;
+      for(uint y : range(240)) {
+        smw.maskL[y] = (sy + (int)y < 2560 ? 1536 : 2048) - sx;
+        smw.maskR[y] = 2560 - sx;
+      }
+      if(zelda.crossing || zelda.submodule != 1) return;
+    }
+    if(zelda.oldLeft >= 0 && zelda.oldSize == 512 && top == zelda.oldTop
+    && areaW == 512 && areaH == 512 && (direction == 1 || direction == 2)
+    && (left == zelda.oldLeft || left == zelda.oldLeft + 512 || left == zelda.oldLeft - 512)) {
+      int dx = sx - zelda.oldLeft;
+      if(sy >= top && sy + 216 <= top + 512
+      && (direction == 2 ? dx >= -256 && dx <= 0 : dx >= 256 && dx <= 512)) {
+        int edge = direction == 2 ? dx : dx - 512;
+        zelda.left = zelda.oldLeft + (direction == 2 ? -512 : 512);
+        zelda.top = top;
+        zelda.width = zelda.height = 512;
+        zelda.scrollX[1] = sx;
+        zelda.scrollY[1] = sy;
+        zelda.crossing = zelda.on[1] = true;
+        for(uint y : range(240)) smw.maskL[y] = edge, smw.maskR[y] = edge + 512;
+        return;
+      }
+    }
+    // Older saves have no departing map. Keep a single bounded copy of
+    // the hardware picture until the new map can be validated again.
+    if(zelda.oldLeft < 0 && zelda.submodule >= 2 && zelda.submodule <= 6
+    && areaW == 512 && areaH == 512 && (direction == 1 || direction == 2)) {
+      int edge = sx - left - (direction == 1 ? 512 : 0);
+      if(edge >= -256 && edge <= 0) {
+        for(uint y : range(240)) smw.maskL[y] = edge, smw.maskR[y] = edge + 512;
+        return;
+      }
     }
   }
 
@@ -136,12 +167,12 @@ auto PPU::zeldaFrame() -> void {
   //beyond the left and right edges of the area there is nothing: black, like outside the picture
   //(the main layer, BG2, sets where the area is on screen)
   if(zelda.on[1] && !smw.cart) {
-    if(extended && zelda.module == 9 && !zelda.submodule) {
-      if(areaW == 512 && areaH == 512 && (zelda.scrollX[1] == left || zelda.scrollX[1] == right)) {
-        memcpy(zelda.outgoing, &cpu.wram[0x2000], sizeof zelda.outgoing);
-        zelda.oldLeft = left;
-        zelda.oldTop = top;
-      }
+    // Snapshot once, after validation and before the game changes maps.
+    if(scrolling && zelda.submodule == 1 && zelda.oldLeft < 0 && areaW == areaH) {
+      memcpy(zelda.outgoing, &cpu.wram[0x2000], (areaH / 16) * 128);
+      zelda.oldLeft = left;
+      zelda.oldTop = top;
+      zelda.oldSize = areaW;
     }
     int l = left - zelda.scrollX[1], r = left + areaW - zelda.scrollX[1];
     for(uint y : range(240)) smw.maskL[y] = l, smw.maskR[y] = r;
@@ -194,9 +225,12 @@ auto PPU::zeldaPan() -> void {
 auto PPU::zeldaTile(uint n, int x, int y) const -> int {
   int wx = zelda.scrollX[n] + x, wy = zelda.scrollY[n] + y;
   int rx = wx - zelda.left, ry = wy - zelda.top;
-  bool prior = zelda.crossing && n == 1 && wx >= zelda.oldLeft && wx < zelda.oldLeft + 512;
-  if(prior) rx = wx - zelda.oldLeft;
-  if(rx < 0 || ry < 0 || rx >= zelda.width || ry >= zelda.height) return -1;
+  bool prior = zelda.crossing && n == 1 && wx >= zelda.oldLeft && wx < zelda.oldLeft + zelda.oldSize
+            && wy >= zelda.oldTop && wy < zelda.oldTop + zelda.oldSize;
+  if(prior) {
+    rx = wx - zelda.oldLeft;
+    ry = wy - zelda.oldTop;
+  } else if(rx < 0 || ry < 0 || rx >= zelda.width || ry >= zelda.height) return -1;
   const uint wramBase = n == 0 ? 0x4000 : 0x2000;
   uint a = wramBase + ((ry >> 4) * 64 + (rx >> 4)) * 2;
   uint block = prior ? zelda.outgoing[a - 0x2000] | zelda.outgoing[a - 0x2000 + 1] << 8

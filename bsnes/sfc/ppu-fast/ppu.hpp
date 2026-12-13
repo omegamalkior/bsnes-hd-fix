@@ -348,8 +348,8 @@ public:
     bool shadow = false, redux = false;
     uint tileBase = 0x78000;
     // A small area is replaced in WRAM while its last columns are still in view.
-    uint8_t outgoing[32 * 128] = {};
-    int oldLeft = -1, oldTop = -1;
+    uint8_t outgoing[64 * 128] = {};
+    int oldLeft = -1, oldTop = -1, oldSize = 0;
     bool crossing = false;
     bool cart = false;   //A Link to the Past (or a hack of it) is loaded
     bool on[2] = {};     //BG1, BG2: the side areas are drawn from the area data this frame
