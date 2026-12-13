@@ -345,12 +345,19 @@ public:
 
   //zelda.cpp: the overworld of A Link to the Past drawn into the side areas from the game's area data
   struct Zelda {
-    bool shadow = false, redux = false;
+    bool shadow = false, redux = false, firstPan = true;
     uint tileBase = 0x78000;
     // A small area is replaced in WRAM while its last columns are still in view.
     uint8_t outgoing[64 * 128] = {};
     int oldLeft = -1, oldTop = -1, oldSize = 0;
     bool crossing = false;
+    // One entry per tile row in the visible slice. Only ROM translations
+    // are reused. Every VRAM word is still checked on every frame.
+    struct TileRow {
+      int phase = -1;
+      uint8_t blocks[34];
+      uint16_t words[32];
+    } rows[28];
     bool cart = false;   //A Link to the Past (or a hack of it) is loaded
     bool on[2] = {};     //BG1, BG2: the side areas are drawn from the area data this frame
     int scrollX[2] = {}, scrollY[2] = {};

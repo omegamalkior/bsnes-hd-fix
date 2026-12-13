@@ -78,22 +78,28 @@ auto PPU::zeldaFrame() -> void {
   if(scrolling && !smw.cart && layer.screenSize == 3 && !layer.tileSize) {
     int sx = layer.hoffset, sy = layer.voffset;
     int direction = cpu.wram[0x410];
-    // Redux: north from Link's house to the larger castle area, or back.
-    // The two areas share a right edge but have different left edges.
-    int area = cpu.wram[0x8a];
-    bool north = direction == 8 && area == 27 && left == 2048 && top == 2560;
-    bool south = direction == 4 && area == 44 && left == 1536 && top == 1536;
-    if(zelda.redux && (north || south) && sx >= 2048 && sx <= 2304 && sy >= 2334 && sy <= 2560
+    // The village stairs in Shadow and the castle path in Redux both
+    // join a small southern map to a larger northern one. Keep each scanline
+    // within its own map, including the west stairs sharing a left edge.
+    const int seam = zelda.shadow ? 3072 : 2560;
+    const int area = cpu.wram[0x8a];
+    const bool west = zelda.shadow && sx >= 1536 && sx <= 1792;
+    const int smallLeft = west ? 1536 : 2048;
+    const int smallArea = zelda.shadow ? (west ? 51 : 52) : 44;
+    bool north = direction == 8 && area == (zelda.shadow ? 35 : 27) && left == smallLeft && top == seam;
+    bool south = direction == 4 && area == smallArea && left == 1536 && top == seam - 1024;
+    if((north || south) && sx >= smallLeft && sx <= smallLeft + 256 && sy >= seam - 226 && sy <= seam
     && (zelda.oldLeft < 0 || (zelda.oldLeft == left && zelda.oldTop == top))) {
-      zelda.left = north ? 1536 : 2048;
-      zelda.top = north ? 1536 : 2560;
+      zelda.left = north ? 1536 : smallLeft;
+      zelda.top = north ? seam - 1024 : seam;
       zelda.width = zelda.height = north ? 1024 : 512;
       zelda.scrollX[1] = sx;
       zelda.scrollY[1] = sy;
       zelda.on[1] = zelda.crossing = zelda.oldLeft >= 0;
       for(uint y : range(240)) {
-        smw.maskL[y] = (sy + (int)y < 2560 ? 1536 : 2048) - sx;
-        smw.maskR[y] = 2560 - sx;
+        bool large = sy + (int)y < seam;
+        smw.maskL[y] = (large ? 1536 : smallLeft) - sx;
+        smw.maskR[y] = (large ? 2560 : smallLeft + 512) - sx;
       }
       if(zelda.crossing || zelda.submodule != 1) return;
     }
@@ -148,10 +154,25 @@ auto PPU::zeldaFrame() -> void {
     //rebuild the original picture from the area data and compare it with video memory
     uint checked = 0, wrong = 0;
     for(int ty = 0; ty < 224; ty += 8) {
+      auto& row = zelda.rows[ty / 8];
+      const int rx = sx - left, ry = sy + ty - top;
+      bool cache = extended && n == 1 && rx >= 0 && rx + 256 <= areaW && ry >= 0 && ry < areaH;
+      bool reuse = false;
+      if(cache) {
+        int phase = (rx & 8) | ((ry & 8) >> 1);
+        int bytes = (rx & 8) ? 34 : 32;
+        auto blocks = &cpu.wram[0x2000 + (ry >> 4) * 128 + (rx >> 4) * 2];
+        reuse = row.phase == phase && !memcmp(row.blocks, blocks, bytes);
+        if(!reuse) {
+          row.phase = phase;
+          memcpy(row.blocks, blocks, bytes);
+        }
+      }
       for(int tx = 0; tx < 256; tx += 8) {
         int wx = sx + tx, wy = sy + ty;
-        int expect = blockTile(wramBase[n], wx, wy);
-        if(expect < 0) continue;
+        int expect = reuse ? row.words[tx / 8] : blockTile(wramBase[n], wx, wy);
+        if(expect < 0) { if(cache) row.phase = -1; continue; }
+        if(cache && !reuse) row.words[tx / 8] = expect;
         uint mx = (wx >> 3) & 63, my = (wy >> 3) & 63;
         uint address = bg.screenAddress + (mx & 32 ? 1024 : 0) + (my & 32 ? 2048 : 0) + (my & 31) * 32 + (mx & 31);
         checked++;
@@ -209,14 +230,30 @@ auto PPU::zeldaPan() -> void {
   if(!zelda.cart || smw.cart) return;
   int ext = wsExt, target = 0;
   int l = smw.maskL[100], r = smw.maskR[100];
+  auto offset = [&](int left, int right) -> int {
+    int a = left + ext, b = 256 + ext - right;
+    int delta = a + b > 0 ? (a - b) / 2 : a > 0 ? a : b > 0 ? -b : 0;
+    return max(-ext, min(ext, delta));
+  };
+  bool vertical = zelda.crossing && zelda.top != zelda.oldTop;
   if(ext > 0 && wsPanOn() && l > -2048 && r < 2048 && r > l) {
-    int over[2] = {l + ext, 256 + ext - r};  //(how far the view shows past each edge)
-    if(over[0] + over[1] > 0) target = (over[0] - over[1]) / 2;
-    else if(over[0] > 0) target = over[0];
-    else if(over[1] > 0) target = -over[1];
-    target = max(-ext, min(ext, target));
+    target = offset(l, r);
+    // Interpolate over the visible part of each map. Derive the camera
+    // from scroll position so a load at another width needs no catch-up.
+    if(vertical && ext <= 128) {
+      // When both areas can fill the view, align to their common span.
+      int span = (zelda.width == 512 ? zelda.left : zelda.oldLeft) - zelda.scrollX[1];
+      target = offset(span, span + 512);
+    } else if(vertical) {
+      int split = max(0, min(224, max(zelda.top, zelda.oldTop) - zelda.scrollY[1]));
+      int upper = offset(smw.maskL[0], smw.maskR[0]);
+      int lower = offset(smw.maskL[223], smw.maskR[223]);
+      target = (upper * split + lower * (224 - split)) / 224;
+    }
   }
-  if(io.displayDisable || io.displayBrightness == 0) zelda.pan = target;
+  bool initial = zelda.firstPan && (zelda.shadow || zelda.redux) && zelda.on[1];
+  zelda.firstPan = false;
+  if(initial || (zelda.crossing && (!vertical || zelda.submodule >= 4)) || io.displayDisable || io.displayBrightness == 0) zelda.pan = target;
   else zelda.pan += max(-8, min(8, target - zelda.pan));
   if(zelda.pan && l > -2048) for(uint y : range(240)) smw.maskL[y] -= zelda.pan, smw.maskR[y] -= zelda.pan;
 }

@@ -174,7 +174,9 @@ auto PPU::Line::renderBackground(PPU::IO::Background& self, uint8 source) -> voi
   int xlo = -ws, xhi = width + ws;
   //A Link to the Past overworld: the side areas come from the game's area data (zelda.cpp)
   const bool zeldaSides = ws > 0 && source <= Source::BG2 && ppufast.zelda.on[source] && !hires && !offsetPerTileMode
-                       && !self.mosaicEnable && !self.tileSize && (self.hoffset & 1023) == (ppufast.zelda.scrollX[source] & 1023)
+                       // A one-pixel mosaic is transparent. Both hacks leave the flag set outdoors.
+                       && (!self.mosaicEnable || (io.mosaic.size == 1 && (ppufast.zelda.shadow || ppufast.zelda.redux)))
+                       && !self.tileSize && (self.hoffset & 1023) == (ppufast.zelda.scrollX[source] & 1023)
                        && (self.voffset & 1023) == (ppufast.zelda.scrollY[source] & 1023);
   //Mega Man X stages: the side areas come from the game's stage data (mmxwide.cpp). each line is
   //checked on its own at its own scroll position (layers scroll at different speeds in bands)
