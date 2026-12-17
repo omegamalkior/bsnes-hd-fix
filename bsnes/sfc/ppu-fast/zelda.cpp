@@ -41,7 +41,11 @@ auto PPU::zeldaFrame() -> void {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
+  // The Redux castle pit uses the falling sequence on both sides of
+  // the fade. Keep the validated moat until the indoor map takes over.
+  bool falling = zelda.redux && zelda.module == 0x11;
   bool outdoors = zelda.module == 0x09 || (extended && (zelda.module == 0x10
+               || (falling && !cpu.wram[0x1b] && cpu.wram[0x8a] == 0x1b)
                || (zelda.module == 0x0f && !cpu.wram[0x1b])));
   if(!outdoors || (zelda.module == 9 && !zelda.submodule)) zelda.oldLeft = -1;
   bool leaving = extended && zelda.module == 0x0f && cpu.wram[0x1b];
@@ -59,7 +63,8 @@ auto PPU::zeldaFrame() -> void {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
-  if(zelda.module == 0x07) return zeldaIndoors();
+  if(zelda.module == 0x07 || (zelda.redux && leaving && r16(0xa0) == 0x55)
+  || (falling && cpu.wram[0x1b] && r16(0xa0) == 0x55)) return zeldaIndoors();
   zelda.room = -1;
   if(!outdoors || (!extended && zelda.submodule)) return;
   if(io.bgMode != 1) return;
@@ -212,7 +217,11 @@ auto PPU::zeldaIndoors() -> void {
   int room = r16(0xa0);
   if(room != zelda.room) zelda.room = room, zelda.roomScrollX = sx, zelda.roomMoved = false;
   if(sx != zelda.roomScrollX) zelda.roomMoved = true;
-  if(zelda.submodule != 0x00) return;  //(moving between rooms, opening a door: as usual)
+  // The scroll between the upper and lower castle passages and the
+  // exit stairs both stay inside the same 512-pixel tilemap.
+  bool passage = zelda.redux && room == 0x55 && (zelda.module == 0x0f
+              || zelda.submodule == 1 || zelda.submodule == 5 || zelda.submodule == 0x10);
+  if(zelda.submodule != 0x00 && !passage && zelda.module != 0x11) return;
   bool half = cpu.wram[0xa6] == 0 && !zelda.roomMoved && !(sx & 255);
   int left = half ? sx : sx & ~511, right = left + (half ? 256 : 512);
   if(!half && sx + 256 > right) return;  //(the camera is not inside one room)
