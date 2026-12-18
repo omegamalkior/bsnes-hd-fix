@@ -72,7 +72,7 @@ auto PPU::zeldaFrame() -> void {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
-  if(zelda.module == 0x07 || (zelda.redux && leaving && r16(0xa0) == 0x55)
+  if(zelda.module == 0x07 || (zelda.redux && leaving)
   || (falling && cpu.wram[0x1b] && r16(0xa0) == 0x55)) return zeldaIndoors();
   zelda.room = -1;
   if(!outdoors || (!extended && zelda.submodule)) return;
@@ -232,7 +232,8 @@ auto PPU::zeldaIndoors() -> void {
               || zelda.submodule == 1 || zelda.submodule == 5 || zelda.submodule == 0x10);
   // The iris that opens after entering (submodule 0x0f) shows the room
   // already in place: bound it the same way, not with wrapped copies.
-  if(zelda.submodule != 0x00 && zelda.submodule != 0x0f && !passage && zelda.module != 0x11) return;
+  // So does the iris closing when leaving (module 0x0f).
+  if(zelda.submodule != 0x00 && zelda.submodule != 0x0f && !passage && zelda.module != 0x11 && zelda.module != 0x0f) return;
   bool half = cpu.wram[0xa6] == 0 && !zelda.roomMoved && !(sx & 255);
   int left = half ? sx : sx & ~511, right = left + (half ? 256 : 512);
   if(!half && sx + 256 > right) return;  //(the camera is not inside one room)
