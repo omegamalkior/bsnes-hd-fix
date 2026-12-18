@@ -63,6 +63,12 @@ auto PPU::zeldaFrame() -> void {
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
+  // Landing in Ganon's room from the pyramid pit: the room is drawn while
+  // still falling, before the indoor camera exists. Show the native picture.
+  if(falling && cpu.wram[0x1b] && r16(0xa0) == 0x00 && !smw.cart) {
+    for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
+    return;
+  }
   if(zelda.module == 0x07 || (zelda.redux && leaving && r16(0xa0) == 0x55)
   || (falling && cpu.wram[0x1b] && r16(0xa0) == 0x55)) return zeldaIndoors();
   zelda.room = -1;
