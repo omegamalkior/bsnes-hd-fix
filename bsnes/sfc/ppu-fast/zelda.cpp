@@ -274,7 +274,8 @@ auto PPU::zeldaPan() -> void {
   }
   bool initial = zelda.firstPan && (zelda.shadow || zelda.redux) && zelda.on[1];
   zelda.firstPan = false;
-  if(initial || (zelda.crossing && (!vertical || zelda.submodule >= 4)) || io.displayDisable || io.displayBrightness == 0) zelda.pan = target;
+  // (with the wide option turned off there is no side area: no slide back)
+  if(ext <= 0 || initial || (zelda.crossing && (!vertical || zelda.submodule >= 4)) || io.displayDisable || io.displayBrightness == 0) zelda.pan = target;
   else zelda.pan += max(-8, min(8, target - zelda.pan));
   if(zelda.pan && l > -2048) for(uint y : range(240)) smw.maskL[y] -= zelda.pan, smw.maskR[y] -= zelda.pan;
 }
