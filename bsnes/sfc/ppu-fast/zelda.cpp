@@ -230,7 +230,9 @@ auto PPU::zeldaIndoors() -> void {
   // exit stairs both stay inside the same 512-pixel tilemap.
   bool passage = zelda.redux && room == 0x55 && (zelda.module == 0x0f
               || zelda.submodule == 1 || zelda.submodule == 5 || zelda.submodule == 0x10);
-  if(zelda.submodule != 0x00 && !passage && zelda.module != 0x11) return;
+  // The iris that opens after entering (submodule 0x0f) shows the room
+  // already in place: bound it the same way, not with wrapped copies.
+  if(zelda.submodule != 0x00 && zelda.submodule != 0x0f && !passage && zelda.module != 0x11) return;
   bool half = cpu.wram[0xa6] == 0 && !zelda.roomMoved && !(sx & 255);
   int left = half ? sx : sx & ~511, right = left + (half ? 256 : 512);
   if(!half && sx + 256 > right) return;  //(the camera is not inside one room)
