@@ -64,8 +64,11 @@ auto PPU::zeldaFrame() -> void {
     return;
   }
   // Landing in Ganon's room from the pyramid pit: the room is drawn while
-  // still falling, before the indoor camera exists. Show the native picture.
-  if(falling && cpu.wram[0x1b] && r16(0xa0) == 0x00 && !smw.cart) {
+  // still falling, before the indoor camera exists. Likewise the Agahnim 2
+  // room (0x0d) while Ganon leaves him (module 0x18). Show the native picture.
+  if(!smw.cart && ((falling && cpu.wram[0x1b] && r16(0xa0) == 0x00)
+  || (zelda.redux && zelda.module == 0x18 && r16(0xa0) == 0x0d
+      && (cpu.wram[0x1b] || r16(0xe2) > r16(0x0606))))) {  //(still the room: the camera is outside the area)
     for(uint y : range(240)) smw.maskL[y] = 0, smw.maskR[y] = 256;
     return;
   }
